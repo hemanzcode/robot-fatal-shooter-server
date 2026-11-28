@@ -17,12 +17,12 @@ public static class BuildGame
     [MenuItem("NeonArena/Gerar build Windows (zip)")]
     public static void Build()
     {
-        string dir = "Build/RobotFatalShooter";
+        string dir = "Build/FatalShooter";
         if (Directory.Exists(dir)) Directory.Delete(dir, true);
         Directory.CreateDirectory(dir);
         BuildPlayerOptions o = new BuildPlayerOptions();
         o.scenes = new[] { "Assets/Scenes/RobotFatalShooter.unity" };
-        o.locationPathName = dir + "/RobotFatalShooter.exe";
+        o.locationPathName = dir + "/FatalShooter.exe";
         o.target = BuildTarget.StandaloneWindows64;
         o.options = BuildOptions.None;
         BuildReport rep = BuildPipeline.BuildPlayer(o);
@@ -33,7 +33,7 @@ public static class BuildGame
             Debug.LogError("Build falhou: " + rep.summary.result);
             return;
         }
-        string zip = "Build/RobotFatalShooter.zip";
+        string zip = "Build/FatalShooter.zip";
         if (File.Exists(zip)) File.Delete(zip);
         foreach (string d in Directory.GetDirectories(dir, "*DoNotShip*")) Directory.Delete(d, true);
         System.IO.Compression.ZipFile.CreateFromDirectory(dir, zip, System.IO.Compression.CompressionLevel.Optimal, true);
