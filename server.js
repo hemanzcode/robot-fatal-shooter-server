@@ -12,7 +12,8 @@ const npc = require('./npc');
 const PORT = process.env.PORT || 8080;
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
-const DOWNLOAD_URL = process.env.DOWNLOAD_URL || '';
+// Versao Windows: o zip fica nos Releases do GitHub; "latest" sempre aponta para a versao mais nova.
+const DOWNLOAD_URL = process.env.DOWNLOAD_URL || 'https://github.com/hemanzcode/robot-fatal-shooter-server/releases/latest/download/FatalShooter.zip';
 const ALLOW_GUESTS = process.env.ALLOW_GUESTS === '1';   // so para testes locais
 const MAX_PLAYERS = 10, TEAM_SIZE = 5;
 const AWAY_MS = +(process.env.AWAY_MS || 60000);
