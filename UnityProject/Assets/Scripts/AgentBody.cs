@@ -45,6 +45,7 @@ public class AgentBody : MonoBehaviour
     public float speed;                 // velocidade horizontal (m/s)
     public Vector3 moveDir;             // direcao do movimento no mundo
     public Vector3 aimDir = Vector3.forward;
+    public bool unarmed;   // menus: agente sem arma, bracos soltos ao lado do corpo
     public bool ok;
 
     AgentDef def;
@@ -569,6 +570,22 @@ public class AgentBody : MonoBehaviour
         if (head != null) head.rotation = Quaternion.AngleAxis(pitch * 0.35f, right) * head.rotation;
 
         float s = scale > 0.01f ? def.height / 1.8f : 1f;
+        if (unarmed)
+        {
+            // Sem arma: bracos caidos ao lado do corpo, cotovelo levemente dobrado para tras.
+            if (gun.activeSelf) gun.SetActive(false);
+            Vector3 side = Vector3.ProjectOnPlane(transform.right, upAxis).normalized, front = Vector3.Cross(side, upAxis);
+            float arm = (Vector3.Distance(armR.position, foreR.position) + Vector3.Distance(foreR.position, handR.position)) * 0.96f;
+            float sw = Mathf.Sin(breath * 1.7f) * 0.01f;
+            Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.16f + front * 0.05f).normalized * arm + front * sw;
+            Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.16f + front * 0.05f).normalized * arm - front * sw;
+            Solve(armR, foreR, handR, handPosR, armR.position - upAxis * 0.4f - front * 0.5f + side * 0.1f);
+            Solve(armL, foreL, handL, handPosL, armL.position - upAxis * 0.4f - front * 0.5f - side * 0.1f);
+            Orient(handR, midR, idxR, pinR, -upAxis + side * 0.05f, front);
+            Orient(handL, midL, idxL, pinL, -upAxis - side * 0.05f, front);
+            return;
+        }
+        if (!gun.activeSelf && dead < 0f) gun.SetActive(true);
         // Alinhada na linha do ombro/bochecha para coincidir com a mira ADS em 1a pessoa (evita cover falso).
         Vector3 g = armR.position + (right * -0.14f + up * -0.01f + fwd * 0.32f) * s;
         gun.transform.SetPositionAndRotation(g, aimRot);

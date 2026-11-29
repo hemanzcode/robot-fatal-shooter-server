@@ -195,6 +195,7 @@ public class Game : MonoBehaviour
             holder.transform.localRotation = Quaternion.Euler(0f, 205f, 0f);
             menuAgent = AgentBody.Create(holder.transform, AgentBody.Defs[Settings.agent % AgentBody.Defs.Length], 0, false);
             menuAgent.transform.SetParent(holder.transform, false);
+            menuAgent.unarmed = true;   // nos menus o agente aparece sem arma
             Light key = Art.PointLight(holder.transform, new Vector3(0.9f, 1.9f, 1.3f), new Color(1f, 0.93f, 0.85f), 6f, 0.9f);
             key.transform.localPosition = new Vector3(0.9f, 1.9f, 1.3f);
             Light rim = Art.PointLight(holder.transform, new Vector3(-1.2f, 1.6f, -0.9f), AgentBody.Defs[Settings.agent % AgentBody.Defs.Length].accent, 5f, 1.1f);
