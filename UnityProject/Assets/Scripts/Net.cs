@@ -40,6 +40,7 @@ public class NetMsg
 class AuthResp
 {
     public string access_token, refresh_token, error_description, msg, error_code, error;
+    public int expires_in;
     public AuthUser user;
     // Cadastro com confirmacao de e-mail devolve o usuario direto na raiz.
     public string id, email;
@@ -62,6 +63,21 @@ public class Net : MonoBehaviour
     public bool IsHost { get { return InRoom && roomHost == myId; } }
 
     string token = "";
+    // Login que nao cai: o "token" vale ~1 h; o jogo renova sozinho antes de vencer (tambem no meio da partida)
+    // e so apaga o login salvo quando o servidor de contas recusa a renovacao de verdade.
+    DateTime tokenExpires = DateTime.MinValue;
+    bool refreshing, connectAfterRefresh;
+    float nextRefreshTry, lastRelogin = -999f;
+    bool TokenOld { get { return DateTime.UtcNow > tokenExpires.AddMinutes(-5); } }
+    string SavedRefresh { get { return PlayerPrefs.GetString("na_refresh", ""); } }
+
+    // Renova o token em silencio (sem mexer na tela). connect = conectar depois de renovar.
+    void RefreshToken(bool connect)
+    {
+        if (connect) connectAfterRefresh = true;
+        if (refreshing || busy || SavedRefresh == "" || !Configured) return;
+        StartCoroutine(Auth("token?grant_type=refresh_token", "{\"refresh_token\":\"" + Esc(SavedRefresh) + "\"}", false, true));
+    }
     ClientWebSocket ws;
     CancellationTokenSource cts;
     readonly ConcurrentQueue<string> inbox = new ConcurrentQueue<string>();
@@ -139,8 +155,7 @@ public class Net : MonoBehaviour
     void Start()
     {
         // Login automatico com a sessao salva.
-        string rt = PlayerPrefs.GetString("na_refresh", "");
-        if (rt != "" && Configured) StartCoroutine(Auth("token?grant_type=refresh_token", "{\"refresh_token\":\"" + Esc(rt) + "\"}", false));
+        if (SavedRefresh != "" && Configured) { status = "Entrando..."; RefreshToken(true); }
     }
 
     static string Esc(string s) { return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\""); }
@@ -150,7 +165,7 @@ public class Net : MonoBehaviour
     public void Login(string email, string pass)
     {
         if (busy) return;
-        StartCoroutine(Auth("token?grant_type=password", "{\"email\":\"" + Esc(email.Trim()) + "\",\"password\":\"" + Esc(pass) + "\"}", false));
+        StartCoroutine(Auth("token?grant_type=password", "{\"email\":\"" + Esc(email.Trim()) + "\",\"password\":\"" + Esc(pass) + "\"}", false, false));
     }
 
     public void SignUp(string email, string user, string pass)
@@ -159,21 +174,22 @@ public class Net : MonoBehaviour
         user = user.Trim();
         if (user.Length < 3) { error = "Escolha um nome de jogador com 3 letras ou mais."; return; }
         if (pass.Length < 6) { error = "A senha precisa de 6 caracteres ou mais."; return; }
-        StartCoroutine(Auth("signup", "{\"email\":\"" + Esc(email.Trim()) + "\",\"password\":\"" + Esc(pass) + "\",\"data\":{\"username\":\"" + Esc(user) + "\"}}", true));
+        StartCoroutine(Auth("signup", "{\"email\":\"" + Esc(email.Trim()) + "\",\"password\":\"" + Esc(pass) + "\",\"data\":{\"username\":\"" + Esc(user) + "\"}}", true, false));
     }
 
     public void Logout()
     {
         PlayerPrefs.DeleteKey("na_refresh");
-        loggedIn = false; token = ""; userName = "";
+        loggedIn = false; token = ""; userName = ""; tokenExpires = DateTime.MinValue; connectAfterRefresh = false;
         Skins.ClearServer();
         friends = new NetFriend[0]; friendReqs = new NetFriend[0]; friendSent = new NetFriend[0]; invites.Clear(); friendsLoaded = false;
         Disconnect();
     }
 
-    IEnumerator Auth(string path, string body, bool signup)
+    IEnumerator Auth(string path, string body, bool signup, bool silent)
     {
-        busy = true; error = ""; status = signup ? "Criando conta..." : "Entrando...";
+        if (silent) refreshing = true;
+        else { busy = true; error = ""; status = signup ? "Criando conta..." : "Entrando..."; }
         using (UnityWebRequest rq = new UnityWebRequest(NetConfig.SupabaseUrl + "/auth/v1/" + path, "POST"))
         {
             rq.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
@@ -182,17 +198,43 @@ public class Net : MonoBehaviour
             rq.SetRequestHeader("apikey", NetConfig.SupabaseKey);
             rq.timeout = 20;
             yield return rq.SendWebRequest();
-            busy = false; status = "";
+            if (silent) refreshing = false; else { busy = false; status = ""; }
             AuthResp r = null;
             try { r = JsonUtility.FromJson<AuthResp>(rq.downloadHandler.text); } catch (Exception) { }
             if (r != null && !string.IsNullOrEmpty(r.access_token))
             {
                 token = r.access_token;
-                PlayerPrefs.SetString("na_refresh", r.refresh_token ?? "");
+                tokenExpires = DateTime.UtcNow.AddSeconds(r.expires_in > 0 ? r.expires_in : 3600);
+                if (!string.IsNullOrEmpty(r.refresh_token)) PlayerPrefs.SetString("na_refresh", r.refresh_token);
                 PlayerPrefs.Save();
-                userName = r.user != null && r.user.user_metadata != null && !string.IsNullOrEmpty(r.user.user_metadata.username) ? r.user.user_metadata.username : "JOGADOR";
+                if (r.user != null && r.user.user_metadata != null && !string.IsNullOrEmpty(r.user.user_metadata.username)) userName = r.user.user_metadata.username;
+                else if (string.IsNullOrEmpty(userName)) userName = "JOGADOR";
+                bool wasIn = loggedIn;
+                if (silent) Debug.Log("[login] renovado; vale ate " + tokenExpires.ToLocalTime().ToString("HH:mm"));
                 loggedIn = true;
-                Connect();
+                if (silent) status = status == "Entrando..." ? "" : status;
+                // Renovacao no meio do jogo nao reconecta; so conecta no login ou quando pedido.
+                if (!silent || !wasIn || connectAfterRefresh) { connectAfterRefresh = false; Connect(); }
+            }
+            else if (silent)
+            {
+                // Renovacao falhou. So desloga se o servidor de contas recusou o login salvo (400/401);
+                // sem internet ou servidor fora do ar: guarda o login e tenta de novo em 20 s.
+                string m = r != null ? (r.error_description ?? r.msg ?? r.error ?? r.error_code ?? "") : "";
+                bool recusado = rq.responseCode == 400 || rq.responseCode == 401 || m.Contains("Refresh Token") || m.Contains("refresh_token");
+                if (recusado)
+                {
+                    PlayerPrefs.DeleteKey("na_refresh"); PlayerPrefs.Save();
+                    connectAfterRefresh = false;
+                    if (status == "Entrando...") status = "";
+                    if (loggedIn) error = "Sua sessao expirou. Entre de novo.";
+                    loggedIn = false; token = "";
+                }
+                else
+                {
+                    nextRefreshTry = Time.unscaledTime + 20f;
+                    if (!loggedIn) status = "Sem conexao com o servidor de contas. Tentando de novo...";
+                }
             }
             else if (signup && rq.result == UnityWebRequest.Result.Success)
                 error = "Conta criada. Confirme pelo link enviado ao seu e-mail e depois clique em ENTRAR.";
@@ -201,7 +243,6 @@ public class Net : MonoBehaviour
                 string m = r != null ? (r.error_description ?? r.msg ?? r.error ?? "") : "";
                 if (m.Contains("Invalid login")) m = "E-mail ou senha incorretos.";
                 else if (m.Contains("already registered")) m = "Esse e-mail ja tem conta. Use ENTRAR.";
-                else if (m.Contains("Refresh Token") || path.Contains("refresh_token")) { m = ""; PlayerPrefs.DeleteKey("na_refresh"); }
                 else if (m == "") m = rq.result == UnityWebRequest.Result.ConnectionError ? "Sem conexao com o servidor de contas." : "Nao foi possivel entrar (" + rq.responseCode + ").";
                 error = m;
             }
@@ -215,6 +256,7 @@ public class Net : MonoBehaviour
     public void Connect()
     {
         if (!loggedIn || webActive) return;
+        if (TokenOld && SavedRefresh != "") { RefreshToken(true); return; }
         DropSocket();
         status = "Conectando ao servidor de salas (pode levar ate 1 min se ele estiver dormindo)...";
         webActive = true; webOpen = false;
@@ -264,6 +306,7 @@ public class Net : MonoBehaviour
     public void Connect()
     {
         if (!loggedIn || (ws != null && !socketDown)) return;
+        if (TokenOld && SavedRefresh != "") { RefreshToken(true); return; }
         DropSocket();
         socketDown = false;
         status = "Conectando ao servidor de salas (pode levar ate 1 min se ele estiver dormindo)...";
@@ -435,6 +478,12 @@ public class Net : MonoBehaviour
     void Update()
     {
         Pump();
+#if UNITY_EDITOR
+        if (Input.GetKeyDown(KeyCode.F8) && loggedIn) { tokenExpires = DateTime.MinValue; Debug.Log("[login] teste: token marcado como vencido"); }
+#endif
+        // Renova o login antes de vencer (e tenta de novo se a internet falhou).
+        if ((loggedIn || connectAfterRefresh) && !refreshing && TokenOld && SavedRefresh != "" && Time.unscaledTime >= nextRefreshTry)
+        { nextRefreshTry = Time.unscaledTime + 20f; RefreshToken(false); }
         if (socketDown && InRoom && NetGame.Online && resumeToken != "")
         {
             // Caiu no meio da partida: tenta voltar para a mesma sala.
@@ -493,7 +542,14 @@ public class Net : MonoBehaviour
                 if (InviteCode != "" && !InRoom) { string c = InviteCode; InviteCode = ""; Join(c); }
                 break;
             case "list": rows = m.rooms ?? new NetRow[0]; open = m.open ?? new NetOpen[0]; online = m.online; break;
-            case "error": error = m.err ?? "Erro."; status = ""; break;
+            case "error":
+                if (m.err != null && m.err.StartsWith("Login invalido") && SavedRefresh != "" && Time.unscaledTime > lastRelogin + 60f)
+                {
+                    lastRelogin = Time.unscaledTime;
+                    // Token venceu: renova e conecta de novo sem incomodar o jogador.
+                    tokenExpires = DateTime.MinValue; DropSocket(); RefreshToken(true); break;
+                }
+                error = m.err ?? "Erro."; status = ""; break;
             case "closed":
                 ClearRoom();
                 error = m.err ?? "A sala fechou.";
