@@ -52,6 +52,9 @@ public static class BuildGame
         PlayerSettings.WebGL.decompressionFallback = true;   // funciona sem cabecalhos especiais no servidor
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
         PlayerSettings.WebGL.dataCaching = true;
+        PlayerSettings.WebGL.debugSymbols = false;
+        PlayerSettings.stripEngineCode = true;
+        PlayerSettings.SetManagedStrippingLevel(UnityEditor.Build.NamedBuildTarget.WebGL, ManagedStrippingLevel.Medium);
         PlayerSettings.runInBackground = true;
         PlayerSettings.WebGL.template = "PROJECT:RFS";   // pagina propria: tela cheia e resolucao 1x no celular
         BuildPlayerOptions o = new BuildPlayerOptions();

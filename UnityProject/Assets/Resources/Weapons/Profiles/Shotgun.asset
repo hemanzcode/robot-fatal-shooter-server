@@ -19,10 +19,10 @@ MonoBehaviour:
   leftHandRot: {x: 346.4993, y: 43.73543, z: 66.12647}
   muzzlePos: {x: 0, y: 0.042, z: 0.8067}
   muzzleRot: {x: -0, y: 0, z: 0}
-  aimPointPos: {x: 0, y: 0.075, z: 0.05}
+  aimPointPos: {x: 0, y: 0.0811, z: 0.05}
   aimPointRot: {x: -0, y: 0, z: 0}
   hipOffset: {x: 0.2, y: -0.19, z: 0.17}
-  adsOffset: {x: -0, y: -0.07500023, z: 0.28}
+  adsOffset: {x: 0.0007, y: -0.0804, z: 0.348}
   weaponScale: 1.05
   armsOffset: {x: 0, y: -0.23, z: 0.22}
   armsScale: {x: 1.15, y: 1.15, z: 1.15}
@@ -32,13 +32,13 @@ MonoBehaviour:
   leftElbowHintOffset: {x: -0.20217606, y: -0.46640253, z: 0.20782551}
   rightHandRotOffset: {x: 90, y: 0, z: 0}
   leftHandRotOffset: {x: 90, y: 0, z: 0}
-  adsArmsOffset: {x: -0.2, y: -0.11500023, z: 0.32999998}
+  adsArmsOffset: {x: -0.2, y: -0.12899993, z: 0.32999998}
   adsArmsScale: {x: 1.15, y: 1.15, z: 1.15}
   adsRightShoulderOffset: {x: 0.24035037, y: -0.24717963, z: -0.49602273}
   adsLeftShoulderOffset: {x: 0.13475697, y: -0.18429852, z: 0.10688478}
-  adsRightElbowHintOffset: {x: 0.3500916, y: -0.23533022, z: 0.14642063}
-  adsLeftElbowHintOffset: {x: -0.22994666, y: -0.3287468, z: 0.25767842}
-  adsRightHandPos: {x: 0.08994728, y: -0.03378004, z: -0.14318348}
+  adsRightElbowHintOffset: {x: 0.3500916, y: -0.22726, z: 0.14642063}
+  adsLeftElbowHintOffset: {x: -0.22994666, y: -0.32067657, z: 0.25767842}
+  adsRightHandPos: {x: 0.08994728, y: -0.03184241, z: -0.14318348}
   adsRightHandRot: {x: 13.06937, y: 331.95148, z: 354.2402}
   adsLeftHandPos: {x: -0.058154702, y: -0.08337492, z: 0.42576584}
   adsLeftHandRot: {x: 340.0007, y: 56.17986, z: 93.14201}

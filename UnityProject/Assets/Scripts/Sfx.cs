@@ -44,6 +44,7 @@ public static class Sfx
         float lp = 0f;
         switch (id)
         {
+            case "plasma_charge": return Make("plasma_charge", 0.14f, t => Sweep(t, 280f, 520f, 0.14f) * (1f - t / 0.14f) * 0.35f);
             case "startup":
                 // Acorde de abertura quente, sintetico e sem ruido: entrada lenta,
                 // pequena queda de afinacao e cauda longa para soar como um pad.

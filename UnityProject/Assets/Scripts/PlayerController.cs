@@ -10,6 +10,8 @@ public class PlayerController : MonoBehaviour
     public int[] reserve;
     public bool reloading;
     public float reloadStart, reloadEnd;
+    public float chargeProgress;
+    float nextChargeTickSfx;
     public float dashReady, nadeReady, secondaryReady;
     public float speedBoostUntil;
     public float ult;              // 0..100
@@ -74,6 +76,7 @@ public class PlayerController : MonoBehaviour
     float dashUntil;
     Vector3 dashDir;
     float nextFire, equipReady, bloom;
+    float pendingFireUntil = -1f;
     float vmKickPos, vmKickPosVel, vmKickPitch, vmKickPitchVel, vmKickRoll, vmKickRollVel;
     float bobPhase, stepDist;
     Transform vmRoot;
@@ -841,7 +844,7 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-        bool firingHeld = w.auto ? GameInput.Fire : GameInput.FireDown;
+        bool firingHeld = (w.auto || w.chargeTime > 0f) ? GameInput.Fire : (GameInput.FireDown || Time.time <= pendingFireUntil);
         bool wantSprint = GameInput.Sprint && mv.y > 0.1f && !ads && !actor.crouching && !actor.prone && grounded;
         if (wantSprint && !firingHeld && Time.time >= sprintBlockUntil)
         {
@@ -853,7 +856,8 @@ public class PlayerController : MonoBehaviour
             if (isSprinting && firingHeld)
             {
                 sprintCancelTime = Time.time;
-                sprintBlockUntil = sprintFireReady;
+                if (!w.auto && w.chargeTime <= 0f) pendingFireUntil = sprintFireReady + 0.15f;
+                sprintBlockUntil = Mathf.Max(sprintFireReady, pendingFireUntil);
             }
             isSprinting = false;
         }
@@ -990,6 +994,8 @@ public class PlayerController : MonoBehaviour
             cur = slot;
             stats.switchMask |= 1 << slot;
             reloading = false;
+            chargeProgress = 0f;
+            pendingFireUntil = -1f;
             equipReady = Time.time + 0.35f;
             bloom = 0f;
             ShowWeapon();
@@ -1038,6 +1044,7 @@ public class PlayerController : MonoBehaviour
 
         if (reloading)
         {
+            chargeProgress = 0f;
             if (Time.time >= reloadEnd)
             {
                 int need = w.magSize - mag[cur];
@@ -1049,13 +1056,52 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        if (wallReadyK > 0.55f) return;   // arma levantada contra parede: bloqueia disparo/recarga na parede
+        if (wallReadyK > 0.55f) { chargeProgress = 0f; pendingFireUntil = -1f; return; }   // arma levantada contra parede: bloqueia disparo/recarga na parede
 
-        if (GameInput.ReloadDown && mag[cur] < w.magSize && reserve[cur] > 0) { StartReload(w); return; }
-        if (Time.time < nextFire || Time.time < equipReady || Time.time < sprintFireReady) return;
+        if (GameInput.ReloadDown && mag[cur] < w.magSize && reserve[cur] > 0) { chargeProgress = 0f; pendingFireUntil = -1f; StartReload(w); return; }
+        if (Time.time < nextFire || Time.time < equipReady || Time.time < sprintFireReady) { chargeProgress = 0f; return; }
 
-        bool trigger = w.auto ? GameInput.Fire : GameInput.FireDown;
+        if (w.chargeTime > 0f)
+        {
+            if (GameInput.Fire)
+            {
+                if (mag[cur] > 0 || Overcharged)
+                {
+                    if (chargeProgress < 1f)
+                    {
+                        float dur = w.chargeTime * (Overcharged ? 0.6f : 1f);
+                        chargeProgress = Mathf.Min(1f, chargeProgress + Time.deltaTime / Mathf.Max(0.05f, dur));
+                        if (Time.time >= nextChargeTickSfx || chargeProgress >= 1f)
+                        {
+                            nextChargeTickSfx = Time.time + 0.25f;
+                            Sfx.UI("plasma_charge", chargeProgress >= 1f ? 0.38f : 0.28f, Mathf.Lerp(0.85f, 1.45f, chargeProgress));
+                        }
+                    }
+                }
+                else
+                {
+                    chargeProgress = 0f;
+                    if (reserve[cur] > 0) StartReload(w);
+                    else if (GameInput.FireDown) Sfx.UI("empty", 0.7f);
+                }
+            }
+            else
+            {
+                if (chargeProgress >= 1f && (mag[cur] > 0 || Overcharged))
+                {
+                    lastSprintToFireDelay = sprintCancelTime > 0f ? Mathf.Max(0f, Time.time - sprintCancelTime) : 0f;
+                    sprintCancelTime = -10f;
+                    Shoot(w);
+                }
+                chargeProgress = 0f;
+            }
+            return;
+        }
+
+        chargeProgress = 0f;
+        bool trigger = w.auto ? GameInput.Fire : (GameInput.FireDown || Time.time <= pendingFireUntil);
         if (!trigger) return;
+        pendingFireUntil = -1f;
         lastSprintToFireDelay = sprintCancelTime > 0f ? Mathf.Max(0f, Time.time - sprintCancelTime) : 0f;
         sprintCancelTime = -10f;
 
@@ -1279,6 +1325,11 @@ public class PlayerController : MonoBehaviour
             aim = new Vector3(-localAim.x, -localAim.y, 0.145f - localAim.z);
         }
         Vector3 target = (effAds ? aim : hip) + bob + new Vector3(swayLag.x, swayLag.y - landDip * 0.55f, -vmKickPos) + WeaponArt.SprintPosOffset * sprintK + WeaponArt.HighReadyPosOffset * wallReadyK;
+        if (chargeProgress > 0f)
+        {
+            float vib = chargeProgress * chargeProgress * 0.0045f;
+            target += new Vector3(Mathf.Sin(Time.time * 65f) * vib, Mathf.Cos(Time.time * 78f) * vib, 0f);
+        }
         if (isVaulting) target += isClimbing ? new Vector3(0f, -0.36f, -0.15f) : new Vector3(0.05f, -0.22f, -0.10f);
         float lower = 0f;
         if (Time.time < equipReady) lower = (equipReady - Time.time) / 0.35f;

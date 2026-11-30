@@ -248,7 +248,7 @@ public class Bot : MonoBehaviour
             return;
         }
         burstLeft--;
-        nextFire = Time.time + weapon.interval * 1.15f;
+        nextFire = Time.time + (weapon.interval + weapon.chargeTime) * 1.15f;
         actor.lastShotTime = Time.time;
 
         Vector3 eye = actor.EyePos;

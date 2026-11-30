@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Rail
   m_EditorClassIdentifier: Assembly-CSharp::WeaponSocketProfile
   weaponName: Rail
-  rightHandPos: {x: 0.04911636, y: -0.058702633, z: -0.12068635}
+  rightHandPos: {x: 0.04911636, y: -0.124779865, z: -0.11612671}
   rightHandRot: {x: 5.1143785, y: 350.90643, z: 1.118778}
   leftHandPos: {x: -0.07927559, y: -0.07345955, z: 0.37495464}
   leftHandRot: {x: 4.508274, y: 45.335434, z: 67.66327}
@@ -26,7 +26,7 @@ MonoBehaviour:
   weaponScale: 1.2
   armsOffset: {x: 0, y: -0.23, z: 0.22}
   armsScale: {x: 1.15, y: 1.15, z: 1.15}
-  rightShoulderOffset: {x: 0.20839421, y: -0.22722283, z: -0.30513602}
+  rightShoulderOffset: {x: 0.20839421, y: -0.2272228, z: -0.40017873}
   leftShoulderOffset: {x: 0.04809083, y: -0.08375031, z: 0.07843822}
   rightElbowHintOffset: {x: 0.5391135, y: -0.5631131, z: -0.1831849}
   leftElbowHintOffset: {x: -0.20187105, y: -0.4593773, z: 0.17360222}

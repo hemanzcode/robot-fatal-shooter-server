@@ -1002,7 +1002,7 @@ public class Game : MonoBehaviour
             float gap = 5.5f * pop, len = 9.5f * pop, th = 2.2f;
 
             Matrix4x4 prevMat = GUI.matrix;
-            GUIUtility.RotateAroundPivot(45f, new Vector2(cx, cy));
+            GUIUtility.RotateAroundPivot(45f, new Vector2(cx * s, cy * s));
             // X principal estilo Call of Duty
             Fill(cx - gap - len - 1f, cy - th * 0.5f - 1f, len + 2f, th + 2f, ho);
             Fill(cx + gap - 1f, cy - th * 0.5f - 1f, len + 2f, th + 2f, ho);
@@ -1093,13 +1093,20 @@ public class Game : MonoBehaviour
             Text(vw - 440f, vh - 122f, 320f, 64f, ammo, 56, Color.white, TextAnchor.MiddleRight);
             Text(vw - 116f, vh - 104f, 80f, 40f, "/ " + pc.reserve[pc.cur], 24, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleLeft);
         }
+        float barY = vh - 160f;
         if (pc.reloading)
         {
-            Bar(cx - 100f, cy + 70f, 200f, 12f, (Time.time - pc.reloadStart) / Mathf.Max(0.01f, pc.reloadEnd - pc.reloadStart), Color.white);
-            Text(cx - 150f, cy + 84f, 300f, 28f, "RECARREGANDO", 18, Color.white, TextAnchor.MiddleCenter);
+            Bar(cx - 100f, barY, 200f, 12f, (Time.time - pc.reloadStart) / Mathf.Max(0.01f, pc.reloadEnd - pc.reloadStart), Color.white);
+            Text(cx - 150f, barY + 14f, 300f, 28f, "RECARREGANDO", 18, Color.white, TextAnchor.MiddleCenter);
+        }
+        else if (pc.chargeProgress > 0f)
+        {
+            bool ready = pc.chargeProgress >= 1f;
+            Bar(cx - 100f, barY, 200f, 10f, pc.chargeProgress, ready ? Art.Cyan : Art.Green);
+            if (ready) Text(cx - 150f, barY + 14f, 300f, 28f, "PRONTO", 18, Art.Cyan, TextAnchor.MiddleCenter);
         }
         else if (player.alive && pc.mag[pc.cur] == 0 && !pc.Overcharged)
-            Text(cx - 200f, cy + 70f, 400f, 28f, pc.reserve[pc.cur] > 0 ? "R  -  RECARREGAR" : "SEM MUNICAO", 18, Art.Orange, TextAnchor.MiddleCenter);
+            Text(cx - 200f, barY, 400f, 28f, pc.reserve[pc.cur] > 0 ? "R  -  RECARREGAR" : "SEM MUNICAO", 18, Art.Orange, TextAnchor.MiddleCenter);
 
         // Habilidades (no celular a recarga ja aparece nos proprios botoes E, Q e X)
         if (!TouchPad.On)

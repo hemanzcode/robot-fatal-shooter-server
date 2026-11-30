@@ -784,7 +784,14 @@ public class WeaponSocketEditor : EditorWindow
                     {
                         Vector3 aimLocal = previewWeapon.transform.InverseTransformPoint(aimT.position);
                         Undo.RecordObject(currentProfile, "Centralizar AimPoint na Mira");
-                        currentProfile.adsOffset = new Vector3(-aimLocal.x, -aimLocal.y, currentProfile.adsOffset.z);
+                        Vector3 oldAdsOffset = currentProfile.adsOffset;
+                        Vector3 newAdsOffset = new Vector3(-aimLocal.x, -aimLocal.y, oldAdsOffset.z);
+                        Vector3 delta = newAdsOffset - oldAdsOffset;
+                        currentProfile.adsOffset = newAdsOffset;
+                        // Translada bracos e hints pelo mesmo delta para preservar maos, dedos e dobra dos bracos.
+                        currentProfile.adsArmsOffset += delta;
+                        currentProfile.adsRightElbowHintOffset += delta;
+                        currentProfile.adsLeftElbowHintOffset += delta;
                         EditorUtility.SetDirty(currentProfile);
                         so.Update();
                         SyncPreviewNow(true);

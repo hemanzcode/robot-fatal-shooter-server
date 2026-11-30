@@ -8,11 +8,31 @@ public class AssetImport : AssetPostprocessor
     {
         TextureImporter ti = (TextureImporter)assetImporter;
         string p = assetPath.Replace('\\', '/');
-        // Navegador/celular: memoria curta, texturas de no maximo 1024.
+        // Navegador/celular: memoria curta, texturas otimizadas para WebGL.
         TextureImporterPlatformSettings web = ti.GetPlatformTextureSettings("WebGL");
         web.overridden = true;
-        web.maxTextureSize = p.Contains("/Resources/Agents/") ? 512 : 1024;
         web.format = TextureImporterFormat.Automatic;
+        web.crunchedCompression = true;
+        web.compressionQuality = 75;
+
+        if (p.Contains("/Agents/GLB_Optimized/"))
+        {
+            string nl = System.IO.Path.GetFileNameWithoutExtension(p).ToLowerInvariant();
+            bool isNorm = nl.Contains("_normal_");
+            bool isAlbedo = nl.Contains("_albedo_");
+            ti.textureType = isNorm ? TextureImporterType.NormalMap : TextureImporterType.Default;
+            ti.sRGBTexture = isAlbedo;
+            ti.mipmapEnabled = true;
+            ti.anisoLevel = 4;
+            ti.isReadable = false;
+            ti.maxTextureSize = isAlbedo ? 1024 : 512;
+            ti.textureCompression = TextureImporterCompression.Compressed;
+            web.maxTextureSize = isAlbedo ? 1024 : 512;
+            ti.SetPlatformTextureSettings(web);
+            return;
+        }
+
+        web.maxTextureSize = p.Contains("/Resources/Agents/") ? 512 : 1024;
         ti.SetPlatformTextureSettings(web);
         if (p.Contains("/Resources/Tex/"))
         {
@@ -26,6 +46,9 @@ public class AssetImport : AssetPostprocessor
             ti.filterMode = FilterMode.Trilinear;
             ti.maxTextureSize = 2048;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
+
+            web.maxTextureSize = data ? 512 : 1024;
+            ti.SetPlatformTextureSettings(web);
         }
         else if (p.Contains("/Resources/Agents/"))
         {
@@ -52,7 +75,8 @@ public class AssetImport : AssetPostprocessor
             ti.maxTextureSize = 1024;
             ti.textureCompression = TextureImporterCompression.CompressedHQ;
 
-            web.maxTextureSize = 512;
+            web.maxTextureSize = (isNorm || isMask) ? 512 : 1024;
+            web.compressionQuality = 80;
             ti.SetPlatformTextureSettings(web);
 
             TextureImporterPlatformSettings mob = ti.GetPlatformTextureSettings("Android");
@@ -99,6 +123,13 @@ public class AssetImport : AssetPostprocessor
             st.compressionFormat = AudioCompressionFormat.ADPCM;
         }
         ai.defaultSampleSettings = st;
+
+        // WebGL: Vorbis 75% reduz tamanho sem perda audivel; SFX curtos em DecompressOnLoad.
+        AudioImporterSampleSettings webSt = st;
+        webSt.compressionFormat = AudioCompressionFormat.Vorbis;
+        webSt.quality = 0.75f;
+        webSt.loadType = AudioClipLoadType.DecompressOnLoad;
+        ai.SetOverrideSampleSettings("WebGL", webSt);
     }
 
     static bool IsAgent(string path) { return path.Replace('\\', '/').Contains("/Resources/Agents/"); }
@@ -122,6 +153,8 @@ public class AssetImport : AssetPostprocessor
             mi.importBlendShapes = false;
             mi.importCameras = false;
             mi.importLights = false;
+            mi.isReadable = false;
+            mi.meshCompression = ModelImporterMeshCompression.Medium;
         }
         else if (IsViewAsset(assetPath))
         {
