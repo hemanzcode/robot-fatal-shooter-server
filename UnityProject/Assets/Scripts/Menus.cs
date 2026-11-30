@@ -144,6 +144,9 @@ public class Menus : MonoBehaviour
     void OnGUI()
     {
         if (page == Page.None || page == Page.Hud || Game.I == null) return;
+#if UNITY_EDITOR
+        if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F6 && page == Page.Main) { previewOnline = true; page = Page.Online; Event.current.Use(); }
+#endif
         GUI.depth = -10;
         Game.EnsureStyle();
         Game.textFont = UI.BodyBold; Game.textShadow = false;   // fonte e visual novos nos menus
@@ -175,6 +178,7 @@ public class Menus : MonoBehaviour
             // Escuro a esquerda (leitura dos botoes) sumindo para a direita, onde fica o agente.
             float pw = page == Page.Agents ? 700f : 760f;
             if (page == Page.Main) pw = TouchPad.On ? Mathf.Min(1150f, vw * 0.52f) + 120f : 620f;
+            if (page == Page.Online) pw = vw;   // tela Online usa a largura toda
             UI.Fill(new Rect(0f, 0f, pw, vh), UI.A(UI.Bg, 0.93f));
             UI.GradientH(new Rect(pw, 0f, 520f, vh), UI.A(UI.Bg, 0.93f), UI.A(UI.Bg, 0f));
             if (!inGame) UI.GradientUp(new Rect(0f, vh - 300f, vw, 300f), UI.A(UI.Bg, 0.85f));
@@ -984,78 +988,235 @@ public class Menus : MonoBehaviour
 
     bool newPublic = false, newBots = true;
 
+    string newMode = "MATA-MATA";
+    public static bool previewOnline;   // so no editor (F6)
+    int onlineTab;   // celular: 0 rapida, 1 criar, 2 salas, 3 amigos
+
+    // Botao de escolha (um de varios): o escolhido fica mais claro com traco amarelo embaixo.
+    bool Seg(Rect r, string label, bool on, int size = 22)
+    {
+        if (on)
+        {
+            UI.Fill(r, UI.Raised); UI.Border(r, UI.Yellow);
+            UI.Fill(new Rect(r.x, r.yMax - 3f, r.width, 3f), UI.Yellow);
+            UI.Label(r, label, UI.Head, size, UI.Text, TextAnchor.MiddleCenter);
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition)) { e.Use(); return true; }
+            return false;
+        }
+        return UI.Button(r, label, UI.Kind.Normal, size, true, null, null, TextAnchor.MiddleCenter);
+    }
+
+    // Tela Online (Etapa 4): tres areas separadas -- entrar rapido, criar sala e salas/amigos.
+    // No celular vira abas. Todas as funcoes antigas continuam (partida rapida, criar, codigo, lista, amigos).
     void DrawOnline(float x)
     {
         Net n = Net.Ensure();
-        if (!n.loggedIn) { page = Page.Login; return; }
-        Title(x, 60f, "ONLINE", n.userName + "   //   " + (n.connected ? n.online + " jogador(es) conectado(s)" : "conectando..."));
-        float y = 180f, w = 640f;
-        TeamPicker(x, y, w, "SEU TIME");
-        y += 62f;
-        if (n.connected)
+#if UNITY_EDITOR
+        // Editor: F6 no menu principal abre esta tela com dados de exemplo (sem conta), so para ver o visual.
+        if (previewOnline && !n.loggedIn)
         {
-            Game.Text(x, y, 600f, 30f, "JOGO RAPIDO  -  5 x 5, bots completam os times (sem XP)", 17, Accent, TextAnchor.MiddleLeft);
-            y += 36f;
-            // Duas colunas (um botao por mapa e modo).
-            for (int i = 0; i < n.rows.Length; i++)
-            {
-                NetRow r = n.rows[i];
-                string label = r.map + " - " + r.mode + (r.players > 0 ? "  (" + r.players + ")" : "");
-                float bx = x + (i % 2) * (w / 2f + 5f);
-                if (Button(bx, y, w / 2f - 5f, 50f, label, i == 0, 17)) n.Quick(r.map, r.mode);
-                if (i % 2 == 1 || i == n.rows.Length - 1) y += 56f;
-            }
-            y += 14f;
-            Game.Text(x, y, 600f, 30f, "CRIAR SALA  -  XP e SHOTS so em sala SEM BOTS", 17, Accent, TextAnchor.MiddleLeft);
-            y += 36f;
-            // Publica aparece na lista de salas; privada so entra com o codigo.
-            if (Button(x, y, 315f, 46f, "PUBLICA (NA LISTA)", newPublic)) newPublic = true;
-            if (Button(x + 325f, y, 315f, 46f, "PRIVADA (SO CODIGO)", !newPublic)) newPublic = false;
-            y += 52f;
-            if (Button(x, y, 315f, 46f, "COM BOTS", newBots)) newBots = true;
-            if (Button(x + 325f, y, 315f, 46f, "SO OS AMIGOS (SEM BOTS)", !newBots)) newBots = false;
-            y += 56f;
-            if (Button(x, y, 206f, 46f, "MERCADO", Settings.map == 0)) Settings.map = 0;
-            if (Button(x + 217f, y, 206f, 46f, "NO GELO", Settings.map == 1)) Settings.map = 1;
-            if (Button(x + 434f, y, 206f, 46f, "A CASA", Settings.map == 2)) Settings.map = 2;
-            y += 52f;
-            if (Button(x, y, 315f, 54f, "CRIAR: MATA-MATA", true)) { Settings.Save(); n.Create(Arena.MapNames[Settings.map], "MATA-MATA", !newPublic, newBots); }
-            if (Button(x + 325f, y, 315f, 54f, "CRIAR: BOMBA", true)) { Settings.Save(); n.Create(Arena.MapNames[Settings.map], "BOMBA", !newPublic, newBots); }
-            y += 66f;
-            fCode = Field(x, y + 5f, 400f, "CODIGO DA SALA", fCode, false, 5).ToUpperInvariant();
-            if (Button(x + 415f, y, 225f, 54f, "ENTRAR")) n.Join(fCode);
-            y += 66f;
-
-            // Coluna da direita: salas abertas ou amigos.
-            float rx = x + 740f;
-            int pend = n.friendReqs.Length;
-            if (Button(rx - 24f, 112f, 318f, 50f, "SALAS ABERTAS", !friendsTab, 20)) friendsTab = false;
-            if (Button(rx + 300f, 112f, 348f, 50f, "AMIGOS  " + n.FriendsOnline + "/" + n.friends.Length + (pend > 0 ? "   (+" + pend + ")" : ""), friendsTab, 20)) { friendsTab = true; n.RequestFriends(); }
-            if (friendsTab) DrawFriends(n, rx, 180f, 600f, false); else DrawRoomList(n, rx);
+            n.connected = true; n.userName = "IGOR"; n.online = 12;
+            if (n.rows.Length == 0) n.rows = new NetRow[] { new NetRow { map = "MERCADO", mode = "MATA-MATA", players = 3 }, new NetRow { map = "MERCADO", mode = "BOMBA" }, new NetRow { map = "NO GELO", mode = "MATA-MATA", players = 1 }, new NetRow { map = "NO GELO", mode = "BOMBA" }, new NetRow { map = "A CASA", mode = "MATA-MATA" }, new NetRow { map = "A CASA", mode = "BOMBA" } };
+            if (n.open.Length == 0) n.open = new NetOpen[] { new NetOpen { code = "K7Q2", map = "MERCADO", mode = "MATA-MATA", host = "NOVATO_77", players = 4, bots = true }, new NetOpen { code = "ZX81", map = "NO GELO", mode = "BOMBA", host = "SNIPER_BR", players = 7, bots = false }, new NetOpen { code = "AA11", map = "A CASA", mode = "MATA-MATA", host = "RAIO", players = 10, bots = true } };
+            if (n.friends.Length == 0) { n.friends = new NetFriend[] { new NetFriend { uid = "a", name = "NOVATO_77", lvl = 4, st = 2, code = "K7Q2", map = "MERCADO", mode = "MATA-MATA", n = 6 }, new NetFriend { uid = "b", name = "SNIPER_BR", lvl = 9, st = 1 }, new NetFriend { uid = "c", name = "RAIO", lvl = 2, st = 0 } }; n.friendReqs = new NetFriend[] { new NetFriend { uid = "d", name = "LOBO_SUL", lvl = 3 } }; n.friendsLoaded = true; }
         }
         else
+#endif
+        if (!n.loggedIn) { page = Page.Login; return; }
+        float vw = screenW, vh = 1080f;
+        bool phone = TouchPad.On;
+        string sub = n.connected ? "CONECTADO  ·  " + n.online + " JOGADOR(ES) ONLINE" : "CONECTANDO...";
+
+        if (phone)
         {
-            if (Button(x, y, w, 56f, "TENTAR CONECTAR DE NOVO")) n.Connect();
-            y += 70f;
+            // Celular: tudo maior (escala) e uma area por vez, em abas.
+            float k = 1.55f;
+            Matrix4x4 keep = GUI.matrix;
+            GUI.matrix = keep * Matrix4x4.Scale(new Vector3(k, k, 1f));
+            float W = vw / k, H = vh / k, px = 40f;
+            if (UI.Button(new Rect(px, 22f, 60f, 56f), "<", UI.Kind.Normal, 26, true, null, null, TextAnchor.MiddleCenter)) page = Page.Main;
+            string[] tabs = { "RAPIDA", "CRIAR", "SALAS", "AMIGOS" + (n.friendReqs.Length > 0 ? " +" + n.friendReqs.Length : "") };
+            float tx = px + 76f;
+            for (int i = 0; i < 4; i++)
+            {
+                float tw = i == 3 ? 170f : 130f;
+                if (UI.Tab(new Rect(tx, 22f, tw, 56f), tabs[i], onlineTab == i, 22)) { onlineTab = i; if (i == 3) n.RequestFriends(); }
+                tx += tw + 6f;
+            }
+            UI.Label(new Rect(W - 420f - px, 22f, 420f, 56f), sub, UI.Body, 15, n.connected ? UI.Muted : UI.Yellow, TextAnchor.MiddleRight);
+            UI.Fill(new Rect(px, 84f, W - px * 2f, 1f), UI.Line);
+            Rect area = new Rect(px, 100f, W - px * 2f, H - 150f);
+            if (!n.connected) OnlineOffline(n, area);
+            else if (onlineTab == 0) OnlineQuick(n, area, true);
+            else if (onlineTab == 1) OnlineCreate(n, area, true);
+            else if (onlineTab == 2) OnlineRooms(n, area);
+            else DrawFriends(n, area.x, area.y, area.width, false, area.height, false);
+            NetStatus(px, H - 44f);
+            GUI.matrix = keep;
+            return;
         }
-        NetStatus(x, y);
-        y += 36f;
-        if (Button(x, y, 315f, 54f, "VOLTAR")) page = Page.Main;
-        if (Button(x + 325f, y, 315f, 54f, "SAIR DA CONTA")) { n.Logout(); page = Page.Login; }
+
+        UI.Title(x, 40f, "ONLINE", sub);
+        ProfileChip(vw - 90f, 36f, false);
+        float top = 170f, bottom = vh - 130f, gap = 24f;
+        float w3 = Mathf.Max(520f, vw - 90f - 1310f);
+        float w1 = 520f, w2 = vw - 180f - w1 - w3 - gap * 2f;
+        Rect c1 = new Rect(x, top, w1, bottom - top);
+        Rect c2 = new Rect(c1.xMax + gap, top, w2, bottom - top);
+        Rect c3 = new Rect(c2.xMax + gap, top, w3, bottom - top);
+        if (!n.connected) OnlineOffline(n, c1);
+        else
+        {
+            UI.PanelBox(c1, 0.92f); OnlineQuick(n, Inset(c1), false);
+            UI.PanelBox(c2, 0.92f); OnlineCreate(n, Inset(c2), false);
+            UI.PanelBox(c3, 0.92f);
+            Rect i3 = Inset(c3);
+            int pend = n.friendReqs.Length;
+            if (UI.Tab(new Rect(i3.x - 8f, i3.y - 6f, 230f, 48f), "SALAS ABERTAS", !friendsTab, 22)) friendsTab = false;
+            if (UI.Tab(new Rect(i3.x + 230f, i3.y - 6f, i3.width - 230f, 48f), "AMIGOS  " + n.FriendsOnline + "/" + n.friends.Length + (pend > 0 ? "   +" + pend : ""), friendsTab, 22)) { friendsTab = true; n.RequestFriends(); }
+            UI.Fill(new Rect(i3.x, i3.y + 44f, i3.width, 1f), UI.Line);
+            Rect body = new Rect(i3.x, i3.y + 60f, i3.width, i3.height - 60f);
+            if (friendsTab) DrawFriends(n, body.x, body.y, body.width, false, body.height, false); else OnlineRooms(n, body);
+        }
+        NetStatus(x, bottom + 14f);
+        if (UI.Button(new Rect(x, vh - 82f, 240f, 54f), "VOLTAR", UI.Kind.Normal, 22)) page = Page.Main;
+        if (UI.Button(new Rect(vw - 90f - 240f, vh - 82f, 240f, 54f), "SAIR DA CONTA", UI.Kind.Ghost, 18, true, null, null, TextAnchor.MiddleRight)) { n.Logout(); page = Page.Login; }
+    }
+
+    static Rect Inset(Rect r) { return new Rect(r.x + 28f, r.y + 26f, r.width - 56f, r.height - 52f); }
+
+    void OnlineOffline(Net n, Rect r)
+    {
+        UI.Label(new Rect(r.x, r.y, r.width, 40f), "Sem conexao com o servidor do jogo.", UI.Body, 20, UI.Text2, TextAnchor.MiddleLeft);
+        if (UI.Button(new Rect(r.x, r.y + 56f, Mathf.Min(520f, r.width), 60f), "TENTAR CONECTAR DE NOVO", UI.Kind.Primary, 22)) n.Connect();
+    }
+
+    // Entrar rapido: seu time, partida rapida (um botao por mapa e modo) e entrar com codigo.
+    void OnlineQuick(Net n, Rect r, bool phone)
+    {
+        float x = r.x, y = r.y, w = r.width;
+        UI.Caption(x, y, w, "SEU TIME");
+        y += 30f;
+        string[] names = { "BAAL", "MOLOCH", "AUTO" };
+        float bw = (w - 16f) / 3f;
+        for (int i = 0; i < 3; i++)
+        {
+            Rect b = new Rect(x + i * (bw + 8f), y, bw, 50f);
+            if (Seg(b, names[i], Settings.side == i, 20)) { Settings.side = i; Settings.Save(); Sfx.UI("pickup", 0.5f); }
+            Color c = i == 2 ? UI.Muted : Art.TeamColor(i);
+            UI.Fill(new Rect(b.x + 10f, b.y + 8f, 4f, b.height - 16f), c);
+        }
+        y += 74f;
+        UI.Label(new Rect(x, y, w, 34f), "PARTIDA RAPIDA", UI.HeadBold, 28, UI.Text, TextAnchor.MiddleLeft);
+        UI.Label(new Rect(x, y + 34f, w, 24f), "5 x 5  ·  bots completam os times  ·  sem XP", UI.Body, 16, UI.Muted, TextAnchor.MiddleLeft);
+        y += 70f;
+        int cols = phone ? 3 : 2;
+        float cw = (w - 8f * (cols - 1)) / cols, ch = 70f;
+        for (int i = 0; i < n.rows.Length; i++)
+        {
+            NetRow row = n.rows[i];
+            Rect b = new Rect(x + (i % cols) * (cw + 8f), y + (i / cols) * (ch + 8f), cw, ch);
+            string s2 = row.mode + (row.players > 0 ? "  ·  " + row.players + " jogando" : "");
+            if (UI.Button(b, row.map, i == 0 ? UI.Kind.Primary : UI.Kind.Normal, 24, true, s2)) n.Quick(row.map, row.mode);
+        }
+        y += ((n.rows.Length + cols - 1) / cols) * (ch + 8f) + 14f;
+        UI.Fill(new Rect(x, y, w, 1f), UI.Line);
+        y += 18f;
+        UI.Caption(x, y, w, "ENTRAR COM CODIGO");
+        y += 30f;
+        float fw = phone ? Mathf.Min(w, 620f) : w;
+        fCode = Field(x - 230f, y + 4f, fw - 140f + 230f, "", fCode, false, 5).ToUpperInvariant();
+        if (UI.Button(new Rect(x + fw - 130f, y, 130f, 54f), "ENTRAR", UI.Kind.Normal, 20, true, null, null, TextAnchor.MiddleCenter)) n.Join(fCode);
+        if (!phone) UI.Label(new Rect(x, y + 62f, w, 24f), "Ou abra o link de convite que um amigo mandou.", UI.Body, 15, UI.Dim, TextAnchor.MiddleLeft);
+    }
+
+    // Criar sala: modo, mapa, publica/privada, bots e um botao que diz o que vai criar.
+    void OnlineCreate(Net n, Rect r, bool phone)
+    {
+        float x = r.x, y = r.y, w = r.width;
+        UI.Caption(x, y, w, "CRIAR SALA  ·  MODO");
+        y += 30f;
+        float hw = (w - 8f) / 2f;
+        if (Seg(new Rect(x, y, hw, 50f), "MATA-MATA", newMode == "MATA-MATA")) newMode = "MATA-MATA";
+        if (Seg(new Rect(x + hw + 8f, y, hw, 50f), "BOMBA", newMode == "BOMBA")) newMode = "BOMBA";
+        y += 70f;
+        UI.Caption(x, y, w, "MAPA");
+        y += 30f;
+        float mw = (w - 16f) / 3f, mh = Mathf.Min(mw * 9f / 16f, phone ? 90f : 130f);
+        for (int i = 0; i < 3; i++)
+        {
+            Rect card = new Rect(x + i * (mw + 8f), y, mw, mh + 40f);
+            bool sel = Settings.map == i;
+            if (previews[i] == null) previews[i] = Resources.Load<Texture2D>("MapPreviews/" + previewFiles[i]);
+            UI.Fill(card, UI.Panel);
+            Color keep = GUI.color;
+            if (!sel) GUI.color = new Color(1f, 1f, 1f, 0.7f);
+            if (previews[i] != null) GUI.DrawTexture(new Rect(card.x, card.y, mw, mh), previews[i], ScaleMode.ScaleAndCrop, false);
+            GUI.color = keep;
+            UI.Label(new Rect(card.x + 12f, card.y + mh, mw - 12f, 40f), Arena.MapNames[i], UI.Head, 20, sel ? UI.Text : UI.Text2, TextAnchor.MiddleLeft);
+            UI.Border(card, sel ? UI.Yellow : UI.Line, sel ? 2f : 1f);
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && card.Contains(e.mousePosition)) { e.Use(); Settings.map = i; Sfx.UI("hit", 0.45f, 0.8f); }
+        }
+        y += mh + 60f;
+        UI.Caption(x, y, w, "QUEM PODE ENTRAR");
+        y += 30f;
+        if (Seg(new Rect(x, y, hw, 50f), "PUBLICA", newPublic, 20)) newPublic = true;
+        if (Seg(new Rect(x + hw + 8f, y, hw, 50f), "PRIVADA · SO CODIGO", !newPublic, 20)) newPublic = false;
+        y += 70f;
+        UI.Caption(x, y, w, "BOTS");
+        y += 30f;
+        if (Seg(new Rect(x, y, hw, 50f), "COM BOTS", newBots, 20)) newBots = true;
+        if (Seg(new Rect(x + hw + 8f, y, hw, 50f), "SO AMIGOS", !newBots, 20)) newBots = false;
+        y += 58f;
+        UI.Fill(new Rect(x + 2f, y + 8f, 8f, 8f), UI.Yellow);
+        UI.Label(new Rect(x + 20f, y, w - 20f, 24f), "Sem bots, a partida rende XP e SHOTS.", UI.Body, 15, UI.Muted, TextAnchor.MiddleLeft);
+        float by = Mathf.Max(y + 40f, r.yMax - 64f);
+        if (UI.Button(new Rect(x, by, w, 64f), "CRIAR SALA  ·  " + newMode + "  ·  " + Arena.MapNames[Settings.map], UI.Kind.Primary, 24))
+        { Settings.Save(); n.Create(Arena.MapNames[Settings.map], newMode, !newPublic, newBots); }
+    }
+
+    // Salas publicas abertas: modo e mapa em destaque, jogadores e se vale XP embaixo.
+    void OnlineRooms(Net n, Rect r)
+    {
+        float x = r.x, y = r.y, w = r.width;
+        UI.Label(new Rect(x, y, w, 22f), "Atualiza sozinha. Salas privadas so com codigo.", UI.Body, 15, UI.Dim, TextAnchor.MiddleLeft);
+        y += 34f;
+        if (n.open.Length == 0)
+        {
+            UI.Label(new Rect(x, y, w, 40f), "Nenhuma sala aberta agora. Crie a sua!", UI.Body, 18, UI.Text2, TextAnchor.MiddleLeft);
+            return;
+        }
+        int fit = Mathf.Max(1, (int)((r.yMax - y) / 84f));
+        for (int i = 0; i < n.open.Length && i < fit; i++)
+        {
+            NetOpen o = n.open[i];
+            bool full = o.players >= 10;
+            Rect row = new Rect(x, y, w, 76f);
+            UI.Fill(row, full ? UI.A(UI.Panel, 0.5f) : UI.Panel); UI.Border(row, UI.Line);
+            UI.Label(new Rect(x + 16f, y + 8f, w - 190f, 32f), o.mode + "  ·  " + o.map, UI.Head, 22, full ? UI.Muted : UI.Text, TextAnchor.MiddleLeft);
+            string s2 = o.host + "  ·  " + o.players + "/10  ·  " + (o.bots ? "com bots" : "vale XP");
+            UI.Label(new Rect(x + 16f, y + 40f, w - 190f, 26f), s2, UI.Body, 15, o.bots || full ? UI.Muted : UI.Yellow, TextAnchor.MiddleLeft);
+            if (full) UI.Label(new Rect(x + w - 160f, y, 144f, 76f), "CHEIA", UI.Head, 20, UI.Muted, TextAnchor.MiddleCenter);
+            else if (UI.Button(new Rect(x + w - 156f, y + 13f, 140f, 50f), "ENTRAR", UI.Kind.Normal, 20, true, null, null, TextAnchor.MiddleCenter)) n.Join(o.code);
+            y += 84f;
+        }
     }
 
     // Amigos: adicionar pelo nome, pedidos recebidos/enviados e a lista com quem esta online.
     // invite = true (menu da partida): so os amigos online, com botao CONVIDAR.
-    void DrawFriends(Net n, float x, float y, float w, bool invite)
+    void DrawFriends(Net n, float x, float y, float w, bool invite, float height = -1f, bool panel = true)
     {
         float top = y;
-        Game.Fill(x - 24f, y - 20f, w + 48f, invite ? 720f : 800f, Panel);
+        if (height < 0f) height = invite ? 680f : 760f;
+        if (panel) Game.Fill(x - 24f, y - 20f, w + 48f, height + 40f, Panel);
         Color dim = new Color(1f, 1f, 1f, 0.55f);
-        Game.Text(x, y, w, 34f, invite ? "CONVIDAR AMIGOS" : "AMIGOS", 24, Color.white, TextAnchor.MiddleLeft);
-        y += 44f;
+        if (panel) { Game.Text(x, y, w, 34f, invite ? "CONVIDAR AMIGOS" : "AMIGOS", 24, Color.white, TextAnchor.MiddleLeft); y += 44f; }
         if (!invite)
         {
-            fFriend = Field(x, y, w - 190f, "NOME DO JOGADOR", fFriend, false, 16).ToUpperInvariant();
+            if (panel) fFriend = Field(x, y, w - 190f, "NOME DO JOGADOR", fFriend, false, 16).ToUpperInvariant();
+            else fFriend = Field(x - 230f, y, w - 190f + 230f, "", fFriend, false, 16).ToUpperInvariant();
             if (Button(x + w - 180f, y, 180f, 46f, "ADICIONAR", true, 20)) { n.AddFriend(fFriend); fFriend = ""; }
             y += 54f;
         }
@@ -1084,7 +1245,7 @@ public class Menus : MonoBehaviour
         List<NetFriend> list = new List<NetFriend>();
         foreach (NetFriend f in n.friends) if (!invite || f.st > 0) list.Add(f);
         if (!invite) foreach (NetFriend f in n.friendSent) list.Add(new NetFriend { uid = f.uid, name = f.name, lvl = f.lvl, st = -1 });
-        float bottom = top + (invite ? 680f : 760f);
+        float bottom = top + height - 24f;
         int fit = Mathf.Max(1, (int)((bottom - y) / 64f));
         if (list.Count == 0)
         {
