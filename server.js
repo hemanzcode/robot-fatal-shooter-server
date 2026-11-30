@@ -49,7 +49,7 @@ function code() {
 }
 
 function roomInfo(r) {
-  return { t: 'room', code: r.code, map: r.map, mode: r.mode, priv: r.priv, bots: r.bots, host: r.host,
+  return { t: 'room', code: r.code, map: r.map, mode: r.mode, priv: r.priv, bots: r.bots, tactical: !!r.tactical, host: r.host,
     players: r.players.map(p => ({ id: p.id, name: p.name, team: p.team, agent: p.agent, away: !!p.away, lvl: p.lvl || 1, equip: p.equip || ['', '', '', '', ''] })) };
 }
 function broadcastRoom(r) { const m = roomInfo(r); r.players.forEach(p => send(p, m)); }
@@ -66,7 +66,7 @@ function summary() {
   for (const r of rooms.values()) {
     if (r.priv) continue;
     const h = r.players.find(q => q.id === r.host);
-    open.push({ code: r.code, map: r.map, mode: r.mode, host: h ? h.name : '?', players: r.players.length, bots: r.bots, custom: !!r.custom });
+    open.push({ code: r.code, map: r.map, mode: r.mode, host: h ? h.name : '?', players: r.players.length, bots: r.bots, tactical: !!r.tactical, custom: !!r.custom });
   }
   open.sort((a, b) => (b.custom - a.custom) || (b.players - a.players));
   return { t: 'list', rooms: list, open: open.slice(0, 20), online: peers.size };
@@ -85,8 +85,8 @@ function addToRoom(p, r, side) {
   mudou(p.uid);
 }
 
-function createRoom(p, map, mode, priv, side, bots = true, custom = false) {
-  const r = { code: code(), map, mode, priv, bots, custom, host: p.id, players: [], startedAt: Date.now(), lastResult: 0 };
+function createRoom(p, map, mode, priv, side, bots = true, custom = false, tactical = true) {
+  const r = { code: code(), map, mode, priv, bots, custom, tactical: !!tactical, host: p.id, players: [], startedAt: Date.now(), lastResult: 0 };
   rooms.set(r.code, r);
   addToRoom(p, r, side);
   return r;
@@ -294,22 +294,22 @@ async function onMessage(c, m) {
     case 'agent': p.agent = Math.max(0, Math.min(11, m.agent | 0)); break;
     case 'quick': {
       leave(p);
-      const map = pick(m.map, MAPS), mode = pick(m.mode, MODES), side = sideOf(m);
+      const map = pick(m.map, MAPS), mode = pick(m.mode, MODES), side = sideOf(m), tactical = m.tactical !== false;
       // Prefere a sala mais cheia que ainda tenha vaga no time escolhido.
       let best = null, bestFits = false;
       for (const r of rooms.values()) {
-        if (r.priv || r.custom || r.map !== map || r.mode !== mode || r.players.length >= MAX_PLAYERS) continue;
+        if (r.priv || r.custom || r.map !== map || r.mode !== mode || !!r.tactical !== tactical || r.players.length >= MAX_PLAYERS) continue;
         const fits = side > 1 || teamCount(r)[side] < TEAM_SIZE;
         if (!best || (fits && !bestFits) || (fits === bestFits && r.players.length > best.players.length)) { best = r; bestFits = fits; }
       }
-      if (best && bestFits) addToRoom(p, best, side); else if (best && side > 1) addToRoom(p, best, side); else createRoom(p, map, mode, false, side);
+      if (best && bestFits) addToRoom(p, best, side); else if (best && side > 1) addToRoom(p, best, side); else createRoom(p, map, mode, false, side, true, false, tactical);
       break;
     }
     case 'create': {
       // priv: so entra com o codigo; bots: false = so os jogadores convidados, sem bots completando.
       leave(p);
-      const priv = m.priv !== false, bots = m.bots !== false;
-      createRoom(p, pick(m.map, MAPS), pick(m.mode, MODES), priv, sideOf(m), bots, true);
+      const priv = m.priv !== false, bots = m.bots !== false, tactical = m.tactical !== false;
+      createRoom(p, pick(m.map, MAPS), pick(m.mode, MODES), priv, sideOf(m), bots, true, tactical);
       break;
     }
     case 'join': {

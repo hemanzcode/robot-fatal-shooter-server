@@ -847,7 +847,7 @@ public class Menus : MonoBehaviour
         string modeInfo = inMatch ? "Para trocar o modo, saia da partida e volte aqui pelo menu principal."
             : Settings.tactical ? "Serio: 100 de vida, sem pulo duplo, dash nem habilidade C, movimento mais lento e dano que cai com a distancia."
             : "Classico: 200 de vida, pulo duplo, dash (E), habilidade C e movimento rapido.";
-        UI.Wrap(new Rect(x, 248f, 620f, 44f), modeInfo + "  Salas online usam DIVERSAO por enquanto.", UI.Body, 15, UI.Muted);
+        UI.Wrap(new Rect(x, 248f, 620f, 44f), modeInfo + "  Vale para bots e salas online que voce criar.", UI.Body, 15, UI.Muted);
 
         bool tac = Settings.tactical;
         string[,] rows = tac ? new string[,]

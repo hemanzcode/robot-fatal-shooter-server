@@ -63,7 +63,7 @@ public static class Settings
         gfx = Mathf.Clamp(PlayerPrefs.GetInt("na_gfx", 1), 0, 2);
         hudAlpha = Mathf.Clamp(PlayerPrefs.GetFloat("na_hudalpha", 0.6f), 0.2f, 1f);
         showDamage = PlayerPrefs.GetInt("na_dmgpop", 0) == 1;
-        tactical = PlayerPrefs.GetInt("na_tactical", 0) == 1;
+        tactical = PlayerPrefs.GetInt("na_tactical_v2", 1) == 1;
         aimHold = PlayerPrefs.GetInt("na_aimhold", 0) == 1;
         gyroMode = Mathf.Clamp(PlayerPrefs.GetInt("na_gyromode", 1), 0, 2);
         gyroSens = Mathf.Clamp(PlayerPrefs.GetFloat("na_gyrosens", 1.0f), 0.1f, 3f);
@@ -93,7 +93,7 @@ public static class Settings
         PlayerPrefs.SetInt("na_gfx", gfx);
         PlayerPrefs.SetFloat("na_hudalpha", hudAlpha);
         PlayerPrefs.SetInt("na_dmgpop", showDamage ? 1 : 0);
-        PlayerPrefs.SetInt("na_tactical", tactical ? 1 : 0);
+        PlayerPrefs.SetInt("na_tactical_v2", tactical ? 1 : 0);
         PlayerPrefs.SetInt("na_aimhold", aimHold ? 1 : 0);
         PlayerPrefs.SetInt("na_gyromode", gyroMode);
         PlayerPrefs.SetFloat("na_gyrosens", gyroSens);

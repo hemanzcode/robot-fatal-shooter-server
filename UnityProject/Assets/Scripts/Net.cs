@@ -13,13 +13,13 @@ using UnityEngine.Networking;
 [Serializable] public class NetFriend { public string uid, name, code, map, mode; public int lvl, st, n; }   // st: 0 offline, 1 no menu, 2 em sala
 [Serializable] public class NetPack { public string id; public int shots; public string price; }
 [Serializable] public class NetRow { public string map; public string mode; public int rooms; public int players; }
-[Serializable] public class NetOpen { public string code; public string map; public string mode; public string host; public int players; public bool bots; public bool custom; }
+[Serializable] public class NetOpen { public string code; public string map; public string mode; public string host; public int players; public bool bots; public bool custom; public bool tactical = true; }
 [Serializable]
 public class NetMsg
 {
     public string t, name, code, map, mode, err, d, token, resume;
     public int id, host, from, to, agent, online;
-    public bool priv, bots, resumed;
+    public bool priv, bots, resumed, tactical = true;
     public NetPlayer[] players;
     public NetRow[] rooms;
     public NetOpen[] open;
@@ -54,7 +54,7 @@ public class Net : MonoBehaviour
     public bool loggedIn, connected, busy;
     public int myId, online;
     public string roomCode = "", roomMap = "", roomMode = "";
-    public bool roomPriv, roomBots = true;
+    public bool roomPriv, roomBots = true, roomTactical = true;
     public int roomHost;
     public NetPlayer[] players = new NetPlayer[0];
     public NetRow[] rows = new NetRow[0];
@@ -362,7 +362,7 @@ public class Net : MonoBehaviour
     void Pump() { }
 #endif
 
-    void ClearRoom() { roomCode = ""; players = new NetPlayer[0]; roomHost = 0; }
+    void ClearRoom() { roomCode = ""; players = new NetPlayer[0]; roomHost = 0; roomTactical = true; }
 
     // ---------------------------- Reconexao ----------------------------
     // Saiu do app (ex.: mandar o link no WhatsApp) ou o sinal caiu: o servidor guarda a vaga por 60 s.
@@ -422,12 +422,12 @@ public class Net : MonoBehaviour
     void OnApplicationQuit() { Disconnect(); }
 
 
-    public void Quick(string map, string mode) { error = ""; status = "Procurando partida..."; Raw("{\"t\":\"quick\",\"map\":\"" + Esc(map) + "\",\"mode\":\"" + Esc(mode) + "\",\"side\":" + Settings.side + "}"); }
+    public void Quick(string map, string mode) { error = ""; status = "Procurando partida..."; Raw("{\"t\":\"quick\",\"map\":\"" + Esc(map) + "\",\"mode\":\"" + Esc(mode) + "\",\"side\":" + Settings.side + ",\"tactical\":" + (Settings.tactical ? "true" : "false") + "}"); }
     public void Create(string map, string mode, bool priv = true, bool bots = true)
     {
         error = ""; status = "Criando sala...";
         Raw("{\"t\":\"create\",\"map\":\"" + Esc(map) + "\",\"mode\":\"" + Esc(mode) + "\",\"side\":" + Settings.side +
-            ",\"priv\":" + (priv ? "true" : "false") + ",\"bots\":" + (bots ? "true" : "false") + "}");
+            ",\"priv\":" + (priv ? "true" : "false") + ",\"bots\":" + (bots ? "true" : "false") + ",\"tactical\":" + (Settings.tactical ? "true" : "false") + "}");
     }
     public void Join(string code) { error = ""; status = "Entrando na sala..."; Raw("{\"t\":\"join\",\"code\":\"" + Esc(code.Trim()) + "\",\"side\":" + Settings.side + "}"); }
     public void Leave() { if (InRoom) Raw("{\"t\":\"leave\"}"); ClearRoom(); }
@@ -557,7 +557,7 @@ public class Net : MonoBehaviour
                 break;
             case "room":
                 bool entering = !InRoom;
-                roomCode = m.code; roomMap = m.map; roomMode = m.mode; roomPriv = m.priv; roomBots = m.bots; roomHost = m.host;
+                roomCode = m.code; roomMap = m.map; roomMode = m.mode; roomPriv = m.priv; roomBots = m.bots; roomTactical = m.tactical; roomHost = m.host;
                 players = m.players ?? new NetPlayer[0];
                 status = "";
                 if (entering && Game.I != null) Game.I.StartOnline();

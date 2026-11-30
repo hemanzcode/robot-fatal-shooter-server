@@ -16,9 +16,18 @@ public class PlayerController : MonoBehaviour
     public float overUntil;        // sobrecarga ativa ate este instante
     public bool ads;
     public float curSpread;
-    // Modo de jogo: TATICO (serio) ou DIVERSAO (o jogo classico). Escolhido em CONTROLES; online por enquanto e sempre DIVERSAO.
+    // Modo de jogo: TATICO (serio) ou DIVERSAO (o jogo classico). Escolhido em CONTROLES;
+    // no online vale o modo da sala (definido pelo criador/busca).
     public static int ForceMode = -1;   // cenas de teste: 1 tatico, 0 diversao
-    public static bool TacticalMode { get { return ForceMode >= 0 ? ForceMode == 1 : (Settings.tactical && !NetGame.Online); } }
+    public static bool TacticalMode
+    {
+        get
+        {
+            if (ForceMode >= 0) return ForceMode == 1;
+            if (NetGame.Online && Net.I != null && Net.I.InRoom) return Net.I.roomTactical;
+            return Settings.tactical;
+        }
+    }
     public const float WalkSpeed = 4.8f;
     public const float SprintSpeed = 6.3f;
     public const float AdsSpeed = 3.2f;      // 4.0f - 20%
