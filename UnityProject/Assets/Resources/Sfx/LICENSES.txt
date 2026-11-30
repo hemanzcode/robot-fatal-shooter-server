@@ -53,8 +53,6 @@ Repositorio de origem: https://github.com/lavenderdotpet/CC0-Public-Domain-Sound
 
 - hit_0.wav      <- https://freesound.org/s/778028/ (Small_Bullet_Very_Soft_Hit_07)
 - hit_1.wav      <- https://freesound.org/s/789388/ (Bullet impact)
-- headshot_0.wav <- https://freesound.org/s/660769/ (Headshot sound)
-- headshot_1.wav <- https://freesound.org/s/267893/ (Bullet Hit Metal)
 
 --------------------------------------------------------------------------------
 3. FREESOUND.ORG - VERIFICADOS CC0 1.0 UNIVERSAL
@@ -76,3 +74,4 @@ Licenca: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 --------------------------------------------------------------------------------
 - rail_0..1.wav, rail_far_0..1.wav (pulso energetico discreto e limpo)
 - flyby_0..2.wav (N-wave sonic boom estilo Arma 3 >= 30m), flyby_near_0..2.wav (air-rip brando < 15m)
+- headshot_0..2.wav (impacto de capacete batendo: estalo balistico + ressonancia metalica)

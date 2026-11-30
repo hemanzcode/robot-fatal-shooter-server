@@ -1,0 +1,86 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34b2c0977db5d46458ce82c2183f0d88, type: 3}
+  m_Name: Rifle
+  m_EditorClassIdentifier: Assembly-CSharp::WeaponSocketProfile
+  weaponName: Rifle
+  rightHandPos: {x: 0.05309312, y: -0.10927135, z: -0.07906379}
+  rightHandRot: {x: 3.1452878, y: 6.664232, z: 0.06488935}
+  leftHandPos: {x: -0.046355993, y: -0.06222087, z: 0.26499996}
+  leftHandRot: {x: 358.94586, y: 52.679485, z: 87.64121}
+  muzzlePos: {x: 0.0014, y: 0.0259, z: 0.7654}
+  muzzleRot: {x: -0, y: 0, z: 0}
+  aimPointPos: {x: -0, y: 0.1228, z: 0.05}
+  aimPointRot: {x: -0, y: 0, z: 0}
+  hipOffset: {x: 0.2, y: -0.19, z: 0.28}
+  adsOffset: {x: -0, y: -0.123300016, z: 0.18}
+  weaponScale: 1.4
+  armsOffset: {x: 0, y: -0.23, z: 0.22}
+  armsScale: {x: 1.15, y: 1.15, z: 1.15}
+  rightShoulderOffset: {x: 0.16672145, y: -0.17555046, z: -0.32029787}
+  leftShoulderOffset: {x: 0.053707257, y: -0.10803187, z: -0.03917262}
+  rightElbowHintOffset: {x: 0.5132772, y: -0.6539222, z: -0.10863028}
+  leftElbowHintOffset: {x: 0.057012647, y: -0.44137633, z: 0.20508671}
+  rightHandRotOffset: {x: 90, y: 0, z: 0}
+  leftHandRotOffset: {x: 90, y: 0, z: 0}
+  adsArmsOffset: {x: -0.2, y: -0.16330002, z: 0.120000005}
+  adsArmsScale: {x: 1.15, y: 1.15, z: 1.15}
+  adsRightShoulderOffset: {x: -0.168, y: -0.17555061, z: -0.23702714}
+  adsLeftShoulderOffset: {x: 0.0537073, y: -0.036272615, z: 0.10140729}
+  adsRightElbowHintOffset: {x: 0.31327718, y: -0.4605773, z: -0.20863046}
+  adsLeftElbowHintOffset: {x: -0.4110628, y: -0.3459382, z: 0.10508675}
+  adsRightHandPos: {x: 0.059329048, y: -0.08519822, z: -0.069275096}
+  adsRightHandRot: {x: 9.722546, y: 349.12384, z: 0.8335298}
+  adsLeftHandPos: {x: -0.0460881, y: -0.059857905, z: 0.265}
+  adsLeftHandRot: {x: 354, y: 20.00001, z: 67.99996}
+  adsRightHandRotOffset: {x: 90, y: 0, z: 0}
+  adsLeftHandRotOffset: {x: 90, y: 0, z: 0}
+  adsRightFingers:
+    thumbCurl: 0.312
+    indexCurl: -0
+    middleCurl: 0.285
+    ringCurl: 0.325
+    pinkyCurl: 0.364
+    thumbSpread: -0
+    thumbBaseRot: {x: -15.5, y: -2, z: 0}
+  adsLeftFingers:
+    thumbCurl: 0.099
+    indexCurl: -0.415
+    middleCurl: -0.373
+    ringCurl: 0.236
+    pinkyCurl: 0.256
+    thumbSpread: 10.3
+    thumbBaseRot: {x: 9.9, y: 19.9, z: 1.2}
+  adsArmPoseInitialized: 1
+  adsFullPoseInitialized: 1
+  rightFingers:
+    thumbCurl: 0.314
+    indexCurl: 0.082
+    middleCurl: 0.245
+    ringCurl: 0.254
+    pinkyCurl: 0.292
+    thumbSpread: 15.3
+    thumbBaseRot: {x: -20.7, y: 0, z: 0}
+  leftFingers:
+    thumbCurl: 0.066
+    indexCurl: 0.166
+    middleCurl: 0.152
+    ringCurl: 0.437
+    pinkyCurl: 0.641
+    thumbSpread: 19.5
+    thumbBaseRot: {x: -35.8, y: 0, z: 0}
+  magGrabPosOffset: {x: -0.0004521883, y: -0.026349835, z: 0.14101243}
+  magGrabRotOffset: {x: 0, y: 0, z: 0}
+  boltGrabPosOffset: {x: 0, y: 0, z: 0}
+  boltGrabRotOffset: {x: 0, y: 0, z: 0}
+  reloadWeaponPosOffset: {x: 0, y: 0, z: 0}
+  reloadWeaponRotOffset: {x: 0, y: 0, z: 0}

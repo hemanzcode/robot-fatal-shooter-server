@@ -36,6 +36,37 @@ public class AssetImport : AssetPostprocessor
             ti.maxTextureSize = 2048;
             if (p.EndsWith(".png")) ti.alphaIsTransparency = true;
         }
+        else if (p.Contains("/Resources/Weapons/") || p.Contains("/Resources/Hands/"))
+        {
+            string n = System.IO.Path.GetFileNameWithoutExtension(p).ToLowerInvariant();
+            bool isNorm = n.EndsWith("_n");
+            bool isMask = n.EndsWith("_m");
+            // SkinSurface.shader decodifica _NormalMap em RGB linear (OpenGL +Y), igual a Skins.cs (RGBA32).
+            ti.textureType = TextureImporterType.Default;
+            ti.sRGBTexture = !(isNorm || isMask);
+            ti.isReadable = false;
+            ti.mipmapEnabled = true;
+            ti.anisoLevel = 4;
+            ti.filterMode = FilterMode.Trilinear;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            ti.maxTextureSize = 1024;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ;
+
+            web.maxTextureSize = 512;
+            ti.SetPlatformTextureSettings(web);
+
+            TextureImporterPlatformSettings mob = ti.GetPlatformTextureSettings("Android");
+            mob.overridden = true;
+            mob.maxTextureSize = 1024;
+            mob.format = TextureImporterFormat.ASTC_6x6;
+            ti.SetPlatformTextureSettings(mob);
+
+            TextureImporterPlatformSettings ios = ti.GetPlatformTextureSettings("iPhone");
+            ios.overridden = true;
+            ios.maxTextureSize = 1024;
+            ios.format = TextureImporterFormat.ASTC_6x6;
+            ti.SetPlatformTextureSettings(ios);
+        }
         else if (p.Contains("/Resources/Sky/"))
         {
             ti.textureType = TextureImporterType.Default;
@@ -71,20 +102,46 @@ public class AssetImport : AssetPostprocessor
     }
 
     static bool IsAgent(string path) { return path.Replace('\\', '/').Contains("/Resources/Agents/"); }
+    static bool IsViewAsset(string path)
+    {
+        string p = path.Replace('\\', '/');
+        return p.Contains("/Resources/Weapons/") || p.Contains("/Resources/Hands/");
+    }
 
     // Agentes: esqueleto humanoide (para compartilhar as animacoes de captura de movimento).
     void OnPreprocessModel()
     {
-        if (!IsAgent(assetPath)) return;
         ModelImporter mi = (ModelImporter)assetImporter;
-        mi.animationType = ModelImporterAnimationType.Human;
-        mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-        mi.importAnimation = assetPath.EndsWith("Anims.fbx");
-        mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
-        mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
-        mi.importBlendShapes = false;
-        mi.importCameras = false;
-        mi.importLights = false;
+        if (IsAgent(assetPath))
+        {
+            mi.animationType = ModelImporterAnimationType.Human;
+            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            mi.importAnimation = assetPath.EndsWith("Anims.fbx");
+            mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
+            mi.importBlendShapes = false;
+            mi.importCameras = false;
+            mi.importLights = false;
+        }
+        else if (IsViewAsset(assetPath))
+        {
+            string p = assetPath.Replace('\\', '/');
+            bool isRiggedHands = p.EndsWith("ArmsRigged.fbx", System.StringComparison.OrdinalIgnoreCase);
+            mi.importAnimation = false;
+            mi.importBlendShapes = false;
+            mi.importCameras = false;
+            mi.importLights = false;
+            mi.isReadable = false;
+            mi.meshCompression = ModelImporterMeshCompression.Medium;
+            mi.importTangents = ModelImporterTangents.CalculateMikk;
+            if (isRiggedHands)
+            {
+                mi.animationType = ModelImporterAnimationType.Generic;
+                mi.optimizeBones = false;
+                mi.skinWeights = ModelImporterSkinWeights.Standard;
+                mi.maxBonesPerVertex = 4;
+            }
+        }
     }
 
     void OnPreprocessAnimation()

@@ -50,6 +50,7 @@ public class AgentBody : MonoBehaviour
 
     AgentDef def;
     GameObject model, gun;
+    int weaponIndex;
     Animator anim;
     Transform[] poseBones;
     Quaternion[] bindPose;
@@ -365,6 +366,7 @@ public class AgentBody : MonoBehaviour
     {
         gun = new GameObject("rifle");
         gun.transform.SetParent(transform, false);
+        weaponIndex = 0;
         // Jogador local (e o agente do menu): fuzil com a skin equipada na loja.
         bool mine = owner == null || owner.isPlayer;
         gunSkin = mine ? Skins.Equipped(0) : "";
@@ -383,6 +385,7 @@ public class AgentBody : MonoBehaviour
     public void SetWeapon(int idx)
     {
         if (gun == null || idx < 0 || idx >= Weapons.All.Length) return;
+        weaponIndex = idx;
         for (int i = gun.transform.childCount - 1; i >= 0; i--) Destroy(gun.transform.GetChild(i).gameObject);
         string sk = idx == 0 ? gunSkin : Skins.Equipped(idx);
         WeaponArt.Weapon(idx, gun.transform, Skins.Get(sk));
@@ -426,7 +429,18 @@ public class AgentBody : MonoBehaviour
         }
     }
 
-    public Vector3 Muzzle { get { return gun != null ? gun.transform.TransformPoint(WeaponArt.Muzzle[0]) : transform.position + Vector3.up * 1.4f; } }
+    public Vector3 Muzzle
+    {
+        get
+        {
+            if (gun != null)
+            {
+                int idx = Mathf.Clamp(weaponIndex, 0, WeaponArt.Muzzle.Length - 1);
+                return gun.transform.TransformPoint(WeaponArt.Muzzle[idx]);
+            }
+            return transform.position + Vector3.up * 1.4f;
+        }
+    }
 
     public void Die()
     {

@@ -322,7 +322,7 @@ public class Mech : MonoBehaviour
             {
                 end = h.point;
                 bool head, killed;
-                Combat.BulletHit(actor, h, ShotDmg, 1f, 1f, "MECA", Art.TeamColor(actor.team), out head, out killed);
+                Combat.BulletHit(actor, h, d, ShotDmg, 1f, 1f, "MECA", Art.TeamColor(actor.team), out head, out killed);
             }
             Color tc = Color.Lerp(Art.TeamColor(actor.team), Color.white, 0.4f);
             Fx.Tracer(m, end, tc, 0.05f, 0.08f);

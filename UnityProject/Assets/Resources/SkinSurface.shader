@@ -13,6 +13,7 @@ Shader "NeonArena/SkinSurface"
         _Metallic ("Metallic (sem mapas)", Range(0,1)) = 0.2
         _EmissionColor ("Emission", Color) = (0,0,0,1)
         _EmisBoost ("Brilho do mapa emissivo", Float) = 2.2
+        _TeamColor ("Team Patch Color", Color) = (0,0,0,0)
     }
     SubShader
     {
@@ -25,13 +26,12 @@ Shader "NeonArena/SkinSurface"
         CBUFFER_START(UnityPerMaterial)
             float4 _Color;
             float4 _EmissionColor;
+            float4 _TeamColor;
             float _UseMaps;
             float _Smoothness;
             float _Metallic;
             float _EmisBoost;
         CBUFFER_END
-
-        float _NeonRain;   // global: 1 quando chove
 
         TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
@@ -45,19 +45,6 @@ Shader "NeonArena/SkinSurface"
             float2 uv : TEXCOORD0;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
-
-        float NeonHash(float2 p)
-        {
-            return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-        }
-
-        float NeonNoise(float2 p)
-        {
-            float2 i = floor(p), f = frac(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return lerp(lerp(NeonHash(i), NeonHash(i + float2(1, 0)), f.x),
-                        lerp(NeonHash(i + float2(0, 1)), NeonHash(i + float2(1, 1)), f.x), f.y);
-        }
         ENDHLSL
 
         Pass
@@ -66,18 +53,13 @@ Shader "NeonArena/SkinSurface"
             Tags { "LightMode"="UniversalForward" }
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile _ _FORWARD_PLUS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -117,8 +99,9 @@ Shader "NeonArena/SkinSurface"
                 float3 N = normalize(i.normalWS);
                 if (!front) N = -N;
                 half3 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                half3 mr = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv).rgb;
+                half4 mr = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
                 half3 albedo = _Color.rgb * base;
+                albedo = lerp(albedo, _TeamColor.rgb * base, mr.a * _TeamColor.a * _UseMaps);
                 half metallic = lerp(_Metallic, mr.r, _UseMaps);
                 half smoothness = lerp(_Smoothness, 1.0 - max(mr.g, 0.04), _UseMaps);
                 half3 emission = _EmissionColor.rgb + albedo * mr.b * _EmisBoost * _UseMaps;

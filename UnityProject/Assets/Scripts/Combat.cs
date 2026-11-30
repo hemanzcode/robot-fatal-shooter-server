@@ -12,11 +12,35 @@ public class WeaponDef
     public int magSize;
     public int reserve;
     public float reloadTime;
-    public float spread;        // graus, atirando da cintura
-    public float adsSpread;     // graus, mirando
-    public float bloom;         // graus somados por tiro seguido
-    public float recoilPitch;
-    public float recoilYaw;
+
+    // Precisao (Hipfire & ADS)
+    public float hipSpreadBase = 1.2f;        // graus, atirando da cintura parado
+    public float hipSpreadMovePenalty = 2.2f; // graus extras andando/correndo em hipfire
+    public float hipSpreadAirPenalty = 3.2f;  // graus extras no ar em hipfire
+    public float bloomPerShot = 0.25f;        // graus somados por tiro seguido em hipfire
+    public float bloomMax = 3.5f;             // limite maximo de bloom
+    public float bloomDecay = 5.5f;           // recuperacao de bloom (graus/s)
+    public float adsSpreadBase = 0f;          // graus, mirando (0 para precisao; >0 apenas em escopetas)
+
+    // Recoil da Camera
+    public float recoilPitchMin = 0.45f;
+    public float recoilPitchMax = 0.65f;
+    public float recoilYawBias = 0.08f;       // tendencia direcional sutil
+    public float recoilYawJitter = 0.30f;     // variacao aleatoria horizontal
+    public float firstShotKickMult = 1.35f;   // primeiro tiro da rajada mais seco
+    public float recoilRecoverySpeed = 9f;    // retorno automatico ao soltar o gatilho
+    public float recoilSnapSpeed = 28f;       // resposta do kick da camera
+
+    // Recoil Visual do Viewmodel (Gun Kick)
+    public float vmKickBack = 0.065f;         // recuo para tras em Z
+    public float vmKickUp = 3.8f;             // pitch visual do viewmodel (graus)
+    public float vmKickRoll = 2.0f;           // torcao lateral por tiro (graus)
+
+    // VFX do Cano
+    public float muzzleFlashScale = 1f;
+    public float muzzleSmokeAmount = 1f;
+    public Color muzzleFlashColor = new Color(1f, 0.72f, 0.32f);
+
     public int pellets = 1;
     public float range = 200f;
     public bool auto;
@@ -40,40 +64,70 @@ public static class Weapons
     public static readonly WeaponDef[] Classic =
     {
         new WeaponDef { name = "VETOR", sound = "rifle", damage = 25f, headMult = 2f, chestMult = 1.2f, interval = 0.095f, magSize = 30, reserve = 120, reloadTime = 1.9f,
-                        spread = 0.5f, adsSpread = 0.08f, bloom = 0.26f, recoilPitch = 0.55f, recoilYaw = 0.35f, auto = true, zoomFov = 60f,
-                        sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Cyan },
+                        hipSpreadBase = 1.0f, hipSpreadMovePenalty = 2.0f, hipSpreadAirPenalty = 2.6f, bloomPerShot = 0.28f, bloomMax = 3.4f, bloomDecay = 6.0f, adsSpreadBase = 0f,
+                        recoilPitchMin = 0.48f, recoilPitchMax = 0.70f, recoilYawBias = 0.08f, recoilYawJitter = 0.28f, firstShotKickMult = 1.35f, recoilRecoverySpeed = 9.5f, recoilSnapSpeed = 28f,
+                        vmKickBack = 0.062f, vmKickUp = 3.6f, vmKickRoll = 1.8f,
+                        muzzleFlashScale = 1.0f, muzzleSmokeAmount = 1.0f, muzzleFlashColor = new Color(1f, 0.74f, 0.34f),
+                        auto = true, zoomFov = 64f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Cyan },
         new WeaponDef { name = "PULSO", sound = "shotgun", damage = 10f, headMult = 1.3f, chestMult = 1.1f, interval = 0.8f, magSize = 6, reserve = 30, reloadTime = 2.3f,
-                        spread = 4.2f, adsSpread = 3.2f, bloom = 0f, recoilPitch = 3.5f, recoilYaw = 1f, pellets = 9, range = 45f, zoomFov = 72f,
-                        sprintToFire = 0f, dropoffStart = 6f, dropoffEnd = 45f, minDamageMult = 0.3f, color = Art.Orange },
+                        hipSpreadBase = 4.2f, hipSpreadMovePenalty = 1.6f, hipSpreadAirPenalty = 2.2f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 2.8f,
+                        recoilPitchMin = 3.1f, recoilPitchMax = 3.8f, recoilYawBias = 0.15f, recoilYawJitter = 0.85f, firstShotKickMult = 1.15f, recoilRecoverySpeed = 7.5f, recoilSnapSpeed = 30f,
+                        vmKickBack = 0.12f, vmKickUp = 7.2f, vmKickRoll = 3.2f,
+                        muzzleFlashScale = 1.35f, muzzleSmokeAmount = 1.4f, muzzleFlashColor = new Color(1f, 0.65f, 0.25f),
+                        pellets = 9, range = 45f, zoomFov = 72f, sprintToFire = 0f, dropoffStart = 6f, dropoffEnd = 45f, minDamageMult = 0.3f, color = Art.Orange },
         new WeaponDef { name = "SNIPER", sound = "sniper", damage = 80f, headMult = 2f, chestMult = 1.15f, interval = 1.5f, magSize = 5, reserve = 20, reloadTime = 3.1f,
-                        spread = 3.2f, adsSpread = 0f, bloom = 0f, recoilPitch = 6.5f, recoilYaw = 1.1f, range = 600f, zoomFov = 18f,
-                        sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = new Color(1f, 0.85f, 0.55f) },
+                        hipSpreadBase = 3.8f, hipSpreadMovePenalty = 2.8f, hipSpreadAirPenalty = 4.0f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 0f,
+                        recoilPitchMin = 5.6f, recoilPitchMax = 6.8f, recoilYawBias = 0.1f, recoilYawJitter = 0.9f, firstShotKickMult = 1.0f, recoilRecoverySpeed = 5.5f, recoilSnapSpeed = 26f,
+                        vmKickBack = 0.14f, vmKickUp = 8.2f, vmKickRoll = 2.4f,
+                        muzzleFlashScale = 1.45f, muzzleSmokeAmount = 1.3f, muzzleFlashColor = new Color(1f, 0.80f, 0.42f),
+                        range = 600f, zoomFov = 18f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = new Color(1f, 0.85f, 0.55f) },
         new WeaponDef { name = "BAZUCA", sound = "rocket", damage = 90f, interval = 1f, magSize = 1, reserve = 11, reloadTime = 2.8f,
-                        spread = 0.3f, adsSpread = 0.1f, bloom = 0f, recoilPitch = 3f, recoilYaw = 0.5f, projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f,
-                        sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
+                        hipSpreadBase = 0.5f, hipSpreadMovePenalty = 1.2f, hipSpreadAirPenalty = 2.0f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 0.05f,
+                        recoilPitchMin = 2.6f, recoilPitchMax = 3.3f, recoilYawBias = 0f, recoilYawJitter = 0.45f, firstShotKickMult = 1.0f, recoilRecoverySpeed = 7f, recoilSnapSpeed = 24f,
+                        vmKickBack = 0.15f, vmKickUp = 6.5f, vmKickRoll = 2.0f,
+                        muzzleFlashScale = 1.6f, muzzleSmokeAmount = 1.8f, muzzleFlashColor = new Color(1f, 0.60f, 0.22f),
+                        projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
         new WeaponDef { name = "PLASMA", sound = "rail", damage = 35f, headMult = 1.5f, chestMult = 1.15f, interval = 0.15f, magSize = 40, reserve = 160, reloadTime = 2.2f,
-                        spread = 0.6f, adsSpread = 0.2f, bloom = 0.05f, recoilPitch = 0.5f, recoilYaw = 0.3f, auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f,
-                        sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Green }
+                        hipSpreadBase = 0.7f, hipSpreadMovePenalty = 1.4f, hipSpreadAirPenalty = 2.0f, bloomPerShot = 0.08f, bloomMax = 1.6f, bloomDecay = 6.5f, adsSpreadBase = 0f,
+                        recoilPitchMin = 0.40f, recoilPitchMax = 0.56f, recoilYawBias = 0.05f, recoilYawJitter = 0.22f, firstShotKickMult = 1.2f, recoilRecoverySpeed = 10f, recoilSnapSpeed = 30f,
+                        vmKickBack = 0.05f, vmKickUp = 2.6f, vmKickRoll = 1.4f,
+                        muzzleFlashScale = 0.95f, muzzleSmokeAmount = 0.35f, muzzleFlashColor = Art.Green,
+                        auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Green }
     };
 
     // TATICO: TTK curto, queda de dano com a distancia e atraso para atirar depois de correr.
     public static readonly WeaponDef[] Tactical =
     {
         new WeaponDef { name = "VETOR", sound = "rifle", damage = 26f, headMult = 2f, chestMult = 1.1f, interval = 0.095f, magSize = 30, reserve = 120, reloadTime = 1.9f,
-                        spread = 0.5f, adsSpread = 0.08f, bloom = 0.26f, recoilPitch = 0.55f, recoilYaw = 0.35f, auto = true, zoomFov = 60f,
-                        sprintToFire = 0.35f, dropoffStart = 12f, dropoffEnd = 25f, minDamageMult = 0.55f, color = Art.Cyan },
+                        hipSpreadBase = 1.1f, hipSpreadMovePenalty = 2.4f, hipSpreadAirPenalty = 3.4f, bloomPerShot = 0.32f, bloomMax = 3.8f, bloomDecay = 5.5f, adsSpreadBase = 0f,
+                        recoilPitchMin = 0.52f, recoilPitchMax = 0.78f, recoilYawBias = 0.10f, recoilYawJitter = 0.32f, firstShotKickMult = 1.40f, recoilRecoverySpeed = 8.5f, recoilSnapSpeed = 28f,
+                        vmKickBack = 0.068f, vmKickUp = 4.0f, vmKickRoll = 2.1f,
+                        muzzleFlashScale = 1.0f, muzzleSmokeAmount = 1.0f, muzzleFlashColor = new Color(1f, 0.74f, 0.34f),
+                        auto = true, zoomFov = 64f, sprintToFire = 0.35f, dropoffStart = 12f, dropoffEnd = 25f, minDamageMult = 0.55f, color = Art.Cyan },
         new WeaponDef { name = "PULSO", sound = "shotgun", damage = 8f, headMult = 2f, chestMult = 1.1f, interval = 0.8f, magSize = 6, reserve = 30, reloadTime = 2.3f,
-                        spread = 4.2f, adsSpread = 3.2f, bloom = 0f, recoilPitch = 3.5f, recoilYaw = 1f, pellets = 9, range = 45f, zoomFov = 72f,
-                        sprintToFire = 0.38f, dropoffStart = 6f, dropoffEnd = 20f, minDamageMult = 0.3f, color = Art.Orange },
+                        hipSpreadBase = 4.2f, hipSpreadMovePenalty = 1.8f, hipSpreadAirPenalty = 2.6f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 2.8f,
+                        recoilPitchMin = 3.2f, recoilPitchMax = 4.0f, recoilYawBias = 0.15f, recoilYawJitter = 0.90f, firstShotKickMult = 1.15f, recoilRecoverySpeed = 7.5f, recoilSnapSpeed = 30f,
+                        vmKickBack = 0.125f, vmKickUp = 7.5f, vmKickRoll = 3.5f,
+                        muzzleFlashScale = 1.35f, muzzleSmokeAmount = 1.4f, muzzleFlashColor = new Color(1f, 0.65f, 0.25f),
+                        pellets = 9, range = 45f, zoomFov = 72f, sprintToFire = 0.38f, dropoffStart = 6f, dropoffEnd = 20f, minDamageMult = 0.3f, color = Art.Orange },
         new WeaponDef { name = "SNIPER", sound = "sniper", damage = 80f, headMult = 2f, chestMult = 1.15f, interval = 1.35f, magSize = 5, reserve = 20, reloadTime = 3.1f,
-                        spread = 3.2f, adsSpread = 0f, bloom = 0f, recoilPitch = 6.5f, recoilYaw = 1.1f, range = 600f, zoomFov = 18f,
-                        sprintToFire = 0.45f, dropoffStart = 100f, dropoffEnd = 300f, minDamageMult = 0.85f, color = new Color(1f, 0.85f, 0.55f) },
+                        hipSpreadBase = 3.8f, hipSpreadMovePenalty = 3.2f, hipSpreadAirPenalty = 4.5f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 0f,
+                        recoilPitchMin = 5.8f, recoilPitchMax = 7.0f, recoilYawBias = 0.1f, recoilYawJitter = 0.95f, firstShotKickMult = 1.0f, recoilRecoverySpeed = 5.5f, recoilSnapSpeed = 26f,
+                        vmKickBack = 0.145f, vmKickUp = 8.5f, vmKickRoll = 2.5f,
+                        muzzleFlashScale = 1.45f, muzzleSmokeAmount = 1.3f, muzzleFlashColor = new Color(1f, 0.80f, 0.42f),
+                        range = 600f, zoomFov = 18f, sprintToFire = 0.45f, dropoffStart = 100f, dropoffEnd = 300f, minDamageMult = 0.85f, color = new Color(1f, 0.85f, 0.55f) },
         new WeaponDef { name = "BAZUCA", sound = "rocket", damage = 95f, headMult = 2f, interval = 1f, magSize = 1, reserve = 11, reloadTime = 2.8f,
-                        spread = 0.3f, adsSpread = 0.1f, bloom = 0f, recoilPitch = 3f, recoilYaw = 0.5f, projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f,
-                        sprintToFire = 0.45f, dropoffStart = 30f, dropoffEnd = 80f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
+                        hipSpreadBase = 0.5f, hipSpreadMovePenalty = 1.4f, hipSpreadAirPenalty = 2.4f, bloomPerShot = 0f, bloomMax = 0f, bloomDecay = 5f, adsSpreadBase = 0.05f,
+                        recoilPitchMin = 2.8f, recoilPitchMax = 3.4f, recoilYawBias = 0f, recoilYawJitter = 0.45f, firstShotKickMult = 1.0f, recoilRecoverySpeed = 7f, recoilSnapSpeed = 24f,
+                        vmKickBack = 0.15f, vmKickUp = 6.5f, vmKickRoll = 2.0f,
+                        muzzleFlashScale = 1.6f, muzzleSmokeAmount = 1.8f, muzzleFlashColor = new Color(1f, 0.60f, 0.22f),
+                        projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f, sprintToFire = 0.45f, dropoffStart = 30f, dropoffEnd = 80f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
         new WeaponDef { name = "PLASMA", sound = "rail", damage = 30f, headMult = 2f, chestMult = 1.15f, interval = 0.135f, magSize = 40, reserve = 160, reloadTime = 2.2f,
-                        spread = 0.6f, adsSpread = 0.2f, bloom = 0.05f, recoilPitch = 0.5f, recoilYaw = 0.3f, auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f,
-                        sprintToFire = 0.40f, dropoffStart = 20f, dropoffEnd = 45f, minDamageMult = 0.6f, color = Art.Green }
+                        hipSpreadBase = 0.7f, hipSpreadMovePenalty = 1.5f, hipSpreadAirPenalty = 2.2f, bloomPerShot = 0.08f, bloomMax = 1.6f, bloomDecay = 6.5f, adsSpreadBase = 0f,
+                        recoilPitchMin = 0.42f, recoilPitchMax = 0.58f, recoilYawBias = 0.05f, recoilYawJitter = 0.25f, firstShotKickMult = 1.25f, recoilRecoverySpeed = 9.5f, recoilSnapSpeed = 30f,
+                        vmKickBack = 0.05f, vmKickUp = 2.8f, vmKickRoll = 1.5f,
+                        muzzleFlashScale = 0.95f, muzzleSmokeAmount = 0.35f, muzzleFlashColor = Art.Green,
+                        auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0.40f, dropoffStart = 20f, dropoffEnd = 45f, minDamageMult = 0.6f, color = Art.Green }
     };
 }
 
@@ -170,13 +224,13 @@ public static class Combat
     }
 
     // Aplica o dano de uma bala no que o raio acertou. Devolve verdadeiro se feriu um inimigo.
-    public static bool BulletHit(Actor shooter, RaycastHit h, float dmg, float headMult, float chestMult, string weapon, Color c, out bool head, out bool killed)
+    public static bool BulletHit(Actor shooter, RaycastHit h, Vector3 dir, float dmg, float headMult, float chestMult, string weapon, Color c, out bool head, out bool killed)
     {
         head = false; killed = false;
         Vehicle v = h.collider.GetComponentInParent<Vehicle>();
         if (v != null)
         {
-            Fx.Spark(h.point, h.normal, new Color(1f, 0.8f, 0.4f));
+            Fx.ImpactMetal(h.point, h.normal, dir);
             if (shooter != null && v.driver == shooter) return false;
             bool foe = v.driver == null || shooter == null || v.driver.team != shooter.team;
             if (foe) v.Damage(dmg, shooter);
@@ -202,8 +256,11 @@ public static class Combat
             }
             return false;
         }
-        Fx.Spark(h.point, h.normal, c);
-        Breakable.Hit(h.collider, h.point, h.normal, dmg);   // parede da CASA: gasta a placa
+        Color woodDust;
+        if (Breakable.Hit(h.collider, h.point, h.normal, dmg, out woodDust))
+            Fx.ImpactWood(h.point, h.normal, woodDust);
+        else
+            Fx.ImpactConcrete(h.point, h.normal);
         return false;
     }
 
@@ -249,10 +306,11 @@ public static class Combat
         return false;
     }
 
-    public static bool Hitscan(Actor shooter, Vector3 origin, Vector3 dir, WeaponDef w, Vector3 muzzle, float mult, out bool head, out bool killed)
+    public static bool Hitscan(Actor shooter, Vector3 origin, Vector3 dir, WeaponDef w, Vector3 muzzle, float mult, out bool head, out bool killed, int pelletIndex = 0, Transform muzzleRef = null)
     {
         head = false;
         killed = false;
+        if (pelletIndex == 0 && shooter != null) shooter.shotSeq++;
         bool hitEnemy = false;
         bool hitLocal = false;
         Vector3 end = origin + dir * w.range;
@@ -263,7 +321,7 @@ public static class Combat
             float d = ApplyDropoff(w, h.distance, w.damage * mult);
             Actor hitActor = ActorOf(h.collider);
             hitLocal = Game.I != null && hitActor != null && hitActor == Game.I.player;
-            hitEnemy = BulletHit(shooter, h, d, w.headMult, w.chestMult, w.name, w.color, out head, out killed);
+            hitEnemy = BulletHit(shooter, h, dir, d, w.headMult, w.chestMult, w.name, w.color, out head, out killed);
             if (shooter != null && Game.I != null && shooter == Game.I.player && hitEnemy)
             {
                 lastHitDistance = h.distance;
@@ -271,20 +329,25 @@ public static class Combat
             }
         }
         TryBulletFlyby(shooter, origin, end, hitLocal);
-        NetGame.Tracer(shooter, w, muzzle, end);
+        if (pelletIndex == 0) NetGame.Tracer(shooter, w, muzzle, end);
         bool hot = w.name != "PLASMA";
-        Fx.Tracer(muzzle, end, hot ? new Color(1f, 0.82f, 0.45f, 0.8f) : w.color, w.pellets > 1 ? 0.012f : 0.018f, 0.07f);
+        Fx.Tracer(muzzle, end, hot ? new Color(1f, 0.82f, 0.45f, 0.8f) : w.color, w.pellets > 1 ? 0.012f : 0.018f, 0.07f, muzzleRef);
         return hitEnemy;
     }
 
     // Bala de verdade (fuzil de precisao): tem tempo de voo e cai com a gravidade.
-    public static void FireBullet(Actor owner, Vector3 pos, Vector3 dir, WeaponDef w, float mult)
+    public static void FireBullet(Actor owner, Vector3 pos, Vector3 dir, WeaponDef w, float mult, Vector3? visualMuzzle = null, Transform muzzleRef = null)
     {
+        if (owner != null) owner.shotSeq++;
+        Vector3 nd = dir.normalized;
+        Vector3 visMuzzle = visualMuzzle.HasValue ? visualMuzzle.Value : pos;
         GameObject g = new GameObject("bullet");
         g.transform.position = pos;
         Bullet b = g.AddComponent<Bullet>();
-        b.owner = owner; b.vel = dir.normalized * 380f; b.def = w; b.mult = mult;
-        NetGame.Tracer(owner, w, pos, pos + dir.normalized * 6f);
+        b.owner = owner; b.vel = nd * 380f; b.def = w; b.mult = mult;
+        b.visualOffset = visMuzzle - pos;
+        b.muzzleRef = muzzleRef;
+        NetGame.Tracer(owner, w, visMuzzle, pos + nd * 6f);
     }
 
     const float SelfBlast = 0.5f;   // a propria explosao fere o atirador pela metade
@@ -344,7 +407,7 @@ public static class Combat
         }
     }
 
-    public static void Launch(Actor owner, Vector3 pos, Vector3 dir, float speed, float gravity, float dmg, float radius, string weapon, Color c, float mult)
+    public static void Launch(Actor owner, Vector3 pos, Vector3 dir, float speed, float gravity, float dmg, float radius, string weapon, Color c, float mult, Vector3? visualMuzzle = null)
     {
         NetGame.Launched(owner, pos, dir, speed, gravity, dmg * mult, radius, weapon);
         GameObject g = new GameObject("projectile");
@@ -369,5 +432,6 @@ public static class Combat
         p.radius = radius;
         p.weapon = weapon;
         p.color = c;
+        if (visualMuzzle.HasValue) p.visualOffset = visualMuzzle.Value - pos;
     }
 }

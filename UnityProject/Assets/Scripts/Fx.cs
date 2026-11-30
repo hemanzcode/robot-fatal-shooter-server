@@ -37,21 +37,158 @@ public class Fx : MonoBehaviour
         return f;
     }
 
-    public static void Tracer(Vector3 a, Vector3 b, Color c, float width = 0.035f, float life = 0.07f)
+    public static void Tracer(Vector3 a, Vector3 b, Color c, float width = 0.025f, float life = 0.08f, Transform muzzleRef = null)
     {
-        GameObject g = new GameObject("tracer");
-        LineRenderer lr = g.AddComponent<LineRenderer>();
-        lr.sharedMaterial = Art.Unlit(c);
-        lr.positionCount = 2;
-        lr.SetPosition(0, a);
-        lr.SetPosition(1, b);
-        lr.startWidth = width;
-        lr.endWidth = width;
-        lr.startColor = c;
-        lr.endColor = c;
-        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        lr.receiveShadows = false;
-        Destroy(g, life);
+        BulletTracer(a, b, c, width, life, muzzleRef);
+    }
+
+    public static void BulletTracer(Vector3 start, Vector3 end, Color c, float width, float life, Transform muzzleRef = null)
+    {
+        Vector3 delta = end - start;
+        float dist = delta.magnitude;
+        if (dist < 0.02f) return;
+        EnsureBallisticPool();
+
+        int idx = tracerCursor;
+        tracerCursor = (tracerCursor + 1) % TracerPoolSize;
+        ref TracerSlot s = ref tracerPool[idx];
+        s.start = start;
+        s.end = end;
+        s.muzzleRef = muzzleRef;
+        s.width = Mathf.Max(0.006f, width);
+        s.color = c;
+        s.age = 0f;
+        s.life = Mathf.Max(0.03f, life);
+        s.active = true;
+
+        s.lr.startWidth = s.width;
+        s.lr.endWidth = s.width;
+        s.lr.SetPosition(0, start);
+        s.lr.SetPosition(1, Vector3.Lerp(start, end, Mathf.Min(1f, 6f / dist)));
+        s.lr.startColor = new Color(c.r, c.g, c.b, c.a * 0.35f);
+        s.lr.endColor = c;
+        s.root.SetActive(true);
+    }
+
+    public static int BeginSniperTrail(Vector3 start)
+    {
+        EnsureBallisticPool();
+        int idx = sniperTrailCursor;
+        sniperTrailCursor = (sniperTrailCursor + 1) % SniperTrailPoolSize;
+        ref SniperTrailSlot s = ref sniperTrailPool[idx];
+        s.count = 1;
+        s.points[0] = start;
+        s.finished = false;
+        s.age = 0f;
+        s.life = 0.55f;
+        s.active = true;
+        s.lr.positionCount = 1;
+        s.lr.SetPosition(0, start);
+        Color head = new Color(0.96f, 0.95f, 0.92f, 0.48f);
+        Color tail = new Color(0.88f, 0.90f, 0.94f, 0.04f);
+        s.lr.startColor = tail;
+        s.lr.endColor = head;
+        s.root.SetActive(true);
+        return idx;
+    }
+
+    public static void StepSniperTrail(int id, Vector3 pos)
+    {
+        if (sniperTrailPool == null || id < 0 || id >= SniperTrailPoolSize) return;
+        ref SniperTrailSlot s = ref sniperTrailPool[id];
+        if (!s.active || s.finished) return;
+        if (s.count < SniperTrailMaxPts)
+        {
+            s.points[s.count] = pos;
+            s.count++;
+            s.lr.positionCount = s.count;
+            s.lr.SetPosition(s.count - 1, pos);
+        }
+        else
+        {
+            s.points[SniperTrailMaxPts - 1] = pos;
+            s.lr.SetPosition(SniperTrailMaxPts - 1, pos);
+        }
+    }
+
+    public static void EndSniperTrail(int id, Vector3 hitPos)
+    {
+        if (sniperTrailPool == null || id < 0 || id >= SniperTrailPoolSize) return;
+        ref SniperTrailSlot s = ref sniperTrailPool[id];
+        if (!s.active) return;
+        StepSniperTrail(id, hitPos);
+        s.finished = true;
+        s.age = 0f;
+    }
+
+    public static void SniperVapor(Vector3 from, Vector3 to)
+    {
+        if (Scale < 0.25f) return;
+        EnsureBallisticPool();
+        int count = Scale < 0.6f ? 1 : 2;
+        for (int i = 0; i < count; i++)
+        {
+            float t = (i + 0.5f) / count;
+            Vector3 p = Vector3.Lerp(from, to, t) + Random.insideUnitSphere * 0.02f;
+            EmitDust(p, Vector3.up * 0.18f + Random.insideUnitSphere * 0.08f, 0.055f, 0.28f, new Color(0.90f, 0.92f, 0.95f, 0.14f));
+        }
+    }
+
+    public static void ImpactConcrete(Vector3 point, Vector3 normal)
+    {
+        EnsureBallisticPool();
+        Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
+        int dustCount = Mathf.Clamp(Mathf.RoundToInt(3.5f * Scale), 1, 4);
+        for (int i = 0; i < dustCount; i++)
+        {
+            Vector3 vel = n * Random.Range(0.7f, 1.8f) + Random.insideUnitSphere * 0.65f;
+            EmitDust(point + n * 0.02f, vel, Random.Range(0.11f, 0.20f), Random.Range(0.28f, 0.45f), new Color(0.68f, 0.65f, 0.60f, Random.Range(0.28f, 0.42f)));
+        }
+        int chipCount = Mathf.Clamp(Mathf.RoundToInt(2.5f * Scale), 1, 3);
+        for (int i = 0; i < chipCount; i++)
+        {
+            Vector3 vel = n * Random.Range(1.8f, 3.6f) + Random.insideUnitSphere * 1.3f;
+            EmitDust(point + n * 0.015f, vel, Random.Range(0.025f, 0.045f), Random.Range(0.18f, 0.30f), new Color(0.24f, 0.23f, 0.22f, 0.85f));
+        }
+        EmitDecal(point, n, holeSprite, new Color(0.12f, 0.12f, 0.12f, 0.85f), Random.Range(0.09f, 0.13f), 16f);
+    }
+
+    public static void ImpactWood(Vector3 point, Vector3 normal, Color woodTint)
+    {
+        EnsureBallisticPool();
+        Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
+        Color dustCol = Color.Lerp(new Color(0.66f, 0.52f, 0.36f, 1f), woodTint, 0.45f);
+        dustCol.a = 0.38f;
+        int dustCount = Mathf.Clamp(Mathf.RoundToInt(3f * Scale), 1, 3);
+        for (int i = 0; i < dustCount; i++)
+        {
+            Vector3 vel = n * Random.Range(0.6f, 1.5f) + Random.insideUnitSphere * 0.6f;
+            EmitDust(point + n * 0.02f, vel, Random.Range(0.10f, 0.18f), Random.Range(0.24f, 0.40f), dustCol);
+        }
+        int splinterCount = Mathf.Clamp(Mathf.RoundToInt(3f * Scale), 1, 3);
+        Color splinterCol = new Color(dustCol.r * 0.8f, dustCol.g * 0.72f, dustCol.b * 0.62f, 0.9f);
+        for (int i = 0; i < splinterCount; i++)
+        {
+            Vector3 vel = n * Random.Range(2.0f, 3.8f) + Random.insideUnitSphere * 1.4f;
+            EmitDust(point + n * 0.015f, vel, Random.Range(0.028f, 0.05f), Random.Range(0.16f, 0.26f), splinterCol);
+        }
+        EmitDecal(point, n, holeSprite, new Color(0.22f, 0.14f, 0.08f, 0.88f), Random.Range(0.10f, 0.14f), 14f);
+    }
+
+    public static void ImpactMetal(Vector3 point, Vector3 normal, Vector3 inDir)
+    {
+        EnsureBallisticPool();
+        Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
+        Vector3 refl = inDir.sqrMagnitude > 0.001f ? Vector3.Reflect(inDir.normalized, n) : n;
+        int sparkCount = Mathf.Clamp(Mathf.RoundToInt(6f * Scale), 2, 7);
+        for (int i = 0; i < sparkCount; i++)
+        {
+            Vector3 dir = Vector3.Lerp(refl, n, Random.Range(0.15f, 0.65f)) + Random.insideUnitSphere * 0.45f;
+            Vector3 vel = dir.normalized * Random.Range(3.2f, 7.5f);
+            Color sc = Color.Lerp(new Color(1f, 0.55f, 0.15f, 1f), new Color(1f, 0.92f, 0.55f, 1f), Random.value);
+            EmitSpark(point + n * 0.015f, vel, Random.Range(0.022f, 0.042f), Random.Range(0.12f, 0.24f), sc);
+        }
+        EmitDust(point + n * 0.02f, n * Random.Range(0.5f, 1.1f), 0.10f, 0.28f, new Color(0.55f, 0.55f, 0.58f, 0.24f));
     }
 
     // Descarga eletrica entre a e b: raio em zigue-zague que treme, nucleo branco fino + brilho colorido, e some rapido.
@@ -88,14 +225,422 @@ public class Fx : MonoBehaviour
 
     public static void Spark(Vector3 point, Vector3 normal, Color c)
     {
-        Blob(point + normal * 0.03f, c, 0.16f, 0.02f, 0.18f);
+        EnsureBallisticPool();
+        Vector3 n = normal.sqrMagnitude > 0.001f ? normal.normalized : Vector3.up;
+        int cnt = Mathf.Clamp(Mathf.RoundToInt(4f * Scale), 2, 5);
+        for (int i = 0; i < cnt; i++)
+        {
+            Vector3 vel = (n + Random.insideUnitSphere * 0.7f).normalized * Random.Range(2.2f, 5.2f);
+            EmitSpark(point + n * 0.02f, vel, Random.Range(0.022f, 0.038f), Random.Range(0.12f, 0.22f), c);
+        }
     }
 
     public static void Flash(Transform muzzle, Color c)
     {
+        Flash(muzzle, c, 1f, 1f);
+    }
+
+    public static void Flash(Transform muzzle, Color c, float scale, float smokeAmount)
+    {
         if (muzzle == null) return;
-        Fx f = Blob(muzzle.position, c, 0.14f, 0.03f, 0.06f, muzzle);
-        f.lamp = Art.PointLight(f.transform, Vector3.zero, c, 6f, 2.5f);
+        EnsureMuzzlePool();
+        SpawnMuzzleFlash(muzzle, c, scale);
+        SpawnMuzzleSmoke(muzzle, smokeAmount);
+    }
+
+    // ---------- Muzzle Flash (Cross-Quad + Billboard Aditivo) & Fumaca no Cano (Pooled, Mobile-First) ----------
+
+    const int FlashPoolSize = 10;
+    const int SmokePoolSize = 28;
+
+    static Texture2D muzzleTex;
+    static Material muzzleMat;
+    static Material muzzleSmokeMat;
+    static MuzzleFxHost muzzleHost;
+
+    struct FlashSlot
+    {
+        public GameObject root;
+        public Transform frontQuad;
+        public Renderer[] renderers;
+        public Transform follow;
+        public float rollDeg;
+        public float baseScale;
+        public float age;
+        public float life;
+        public Color color;
+        public bool active;
+    }
+
+    struct SmokeSlot
+    {
+        public GameObject root;
+        public Renderer rend;
+        public Vector3 pos;
+        public Vector3 vel;
+        public float rollDeg;
+        public float rollSpeed;
+        public float startSize;
+        public float endSize;
+        public float startAlpha;
+        public float age;
+        public float life;
+        public bool active;
+    }
+
+    static FlashSlot[] flashPool;
+    static SmokeSlot[] smokePool;
+    static int flashCursor;
+    static int smokeCursor;
+    static Light pooledMuzzleLamp;
+    static float pooledLampAge;
+    static float pooledLampLife;
+    static float pooledLampIntensity;
+    static Transform residualMuzzle;
+    static float residualUntil;
+    static float nextResidualAt;
+    static float lastMuzzleShotAt;
+    static MaterialPropertyBlock muzzleMpb;
+    static readonly int PropColor = Shader.PropertyToID("_Color");
+    static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+
+    static void EnsureQuadMesh()
+    {
+        if (quadMesh != null) return;
+        quadMesh = new Mesh();
+        quadMesh.vertices = new Vector3[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f), new Vector3(0.5f, 0.5f, 0f) };
+        quadMesh.uv = new Vector2[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+        quadMesh.triangles = new int[] { 0, 2, 1, 2, 3, 1 };
+        quadMesh.RecalculateNormals();
+        quadMesh.RecalculateBounds();
+    }
+
+    static void MuzzleAssets()
+    {
+        BlastAssets();
+        EnsureQuadMesh();
+        if (muzzleMpb == null) muzzleMpb = new MaterialPropertyBlock();
+
+        if (muzzleTex == null)
+        {
+            const int S = 64;
+            muzzleTex = new Texture2D(S, S, TextureFormat.RGBA32, false);
+            muzzleTex.wrapMode = TextureWrapMode.Clamp;
+            muzzleTex.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[S * S];
+            for (int y = 0; y < S; y++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = (x + 0.5f) / S * 2f - 1f;
+                    float dy = (y + 0.5f) / S * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ang = Mathf.Atan2(dy, dx);
+
+                    // Nucleo quente + 6 linguas de chama em estrela + micro-faiscas
+                    float rays = 0.5f + 0.5f * Mathf.Cos(ang * 6f + Mathf.Sin(ang * 3f) * 0.6f);
+                    float star = Mathf.Pow(rays, 2.2f);
+                    float core = Mathf.Exp(-r * r * 11f);
+                    float flare = Mathf.Clamp01(1f - r * (1.05f + (1f - star) * 0.85f));
+                    flare = Mathf.Pow(flare, 1.7f) * (0.45f + 0.55f * star);
+
+                    float n = Mathf.PerlinNoise(x * 0.28f + 3.1f, y * 0.28f + 7.4f);
+                    float sparkMask = (r > 0.35f && r < 0.92f && n > 0.78f) ? (n - 0.78f) * 3.5f * (1f - r) : 0f;
+
+                    float intensity = Mathf.Clamp01(core * 1.15f + flare * 0.85f + sparkMask);
+                    float edgeFade = Mathf.Clamp01((1f - r) * 4f);
+                    float alpha = intensity * edgeFade;
+
+                    // Branco-amarelado no nucleo -> laranja-ambar nas pontas
+                    Color col = Color.Lerp(new Color(1f, 0.48f, 0.12f, 1f), new Color(1f, 0.97f, 0.86f, 1f), Mathf.Clamp01(core * 1.25f));
+                    px[y * S + x] = new Color(col.r, col.g, col.b, alpha);
+                }
+            }
+            muzzleTex.SetPixels(px);
+            muzzleTex.Apply();
+        }
+
+        if (muzzleMat == null)
+        {
+            Shader addSh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (addSh != null)
+            {
+                muzzleMat = new Material(addSh);
+                muzzleMat.SetFloat("_Surface", 1f);
+                muzzleMat.SetFloat("_Blend", 1f);
+                muzzleMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                muzzleMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                muzzleMat.SetFloat("_ZWrite", 0f);
+                muzzleMat.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+                muzzleMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                muzzleMat.EnableKeyword("_BLENDMODE_ADD");
+                muzzleMat.renderQueue = 3000;
+            }
+            else
+            {
+                Shader fb = Shader.Find("Particles/Standard Unlit");
+                if (fb == null) fb = Shader.Find("Sprites/Default");
+                muzzleMat = new Material(fb);
+                muzzleMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                muzzleMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                muzzleMat.SetInt("_ZWrite", 0);
+                muzzleMat.renderQueue = 3000;
+            }
+            muzzleMat.mainTexture = muzzleTex;
+        }
+
+        if (muzzleSmokeMat == null)
+        {
+            muzzleSmokeMat = new Material(Shader.Find("Sprites/Default"));
+            muzzleSmokeMat.mainTexture = puffTex;
+            muzzleSmokeMat.color = new Color(0.76f, 0.73f, 0.70f, 1f);
+            muzzleSmokeMat.renderQueue = 3001;
+        }
+    }
+
+    static MeshRenderer MakePoolQuad(Transform parent, string name, Material mat, Vector3 localPos, Vector3 localEuler, Vector3 localScale)
+    {
+        GameObject q = new GameObject(name);
+        q.transform.SetParent(parent, false);
+        q.transform.localPosition = localPos;
+        q.transform.localEulerAngles = localEuler;
+        q.transform.localScale = localScale;
+        MeshFilter mf = q.AddComponent<MeshFilter>();
+        mf.sharedMesh = quadMesh;
+        MeshRenderer mr = q.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = mat;
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+        mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+        mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        return mr;
+    }
+
+    static void EnsureMuzzlePool()
+    {
+        if (muzzleHost != null && flashPool != null && smokePool != null) return;
+        MuzzleAssets();
+
+        GameObject hostGo = new GameObject("MuzzleFxPool");
+        muzzleHost = hostGo.AddComponent<MuzzleFxHost>();
+
+        flashPool = new FlashSlot[FlashPoolSize];
+        for (int i = 0; i < FlashPoolSize; i++)
+        {
+            GameObject root = new GameObject("mf_" + i);
+            root.transform.SetParent(hostGo.transform, false);
+            // 2 planos cruzados em X ao longo do cano (Z) + 1 billboard frontal
+            MeshRenderer r1 = MakePoolQuad(root.transform, "q1", muzzleMat, new Vector3(0f, 0f, 0.13f), new Vector3(0f, 90f, 0f), new Vector3(0.32f, 0.22f, 1f));
+            MeshRenderer r2 = MakePoolQuad(root.transform, "q2", muzzleMat, new Vector3(0f, 0f, 0.13f), new Vector3(90f, 90f, 0f), new Vector3(0.32f, 0.22f, 1f));
+            MeshRenderer r3 = MakePoolQuad(root.transform, "front", muzzleMat, new Vector3(0f, 0f, 0.03f), Vector3.zero, new Vector3(0.24f, 0.24f, 1f));
+            root.SetActive(false);
+            flashPool[i] = new FlashSlot
+            {
+                root = root,
+                frontQuad = r3.transform,
+                renderers = new Renderer[] { r1, r2, r3 }
+            };
+        }
+
+        smokePool = new SmokeSlot[SmokePoolSize];
+        for (int i = 0; i < SmokePoolSize; i++)
+        {
+            GameObject root = new GameObject("ms_" + i);
+            root.transform.SetParent(hostGo.transform, false);
+            MeshRenderer mr = MakePoolQuad(root.transform, "q", muzzleSmokeMat, Vector3.zero, Vector3.zero, Vector3.one);
+            root.SetActive(false);
+            smokePool[i] = new SmokeSlot { root = root, rend = mr };
+        }
+
+        GameObject lampGo = new GameObject("mf_lamp");
+        lampGo.transform.SetParent(hostGo.transform, false);
+        pooledMuzzleLamp = lampGo.AddComponent<Light>();
+        pooledMuzzleLamp.type = LightType.Point;
+        pooledMuzzleLamp.range = 4.5f;
+        pooledMuzzleLamp.shadows = LightShadows.None;
+        pooledMuzzleLamp.enabled = false;
+
+        flashCursor = 0;
+        smokeCursor = 0;
+        pooledLampAge = 999f;
+        residualMuzzle = null;
+        residualUntil = -1f;
+    }
+
+    static void SpawnMuzzleFlash(Transform muzzle, Color c, float scale)
+    {
+        int idx = flashCursor;
+        flashCursor = (flashCursor + 1) % FlashPoolSize;
+        ref FlashSlot s = ref flashPool[idx];
+        s.follow = muzzle;
+        s.rollDeg = Random.Range(0f, 360f);
+        s.baseScale = Random.Range(0.85f, 1.20f) * Mathf.Max(0.25f, scale);
+        s.age = 0f;
+        s.life = Random.Range(0.036f, 0.052f);
+        s.color = new Color(c.r * 1.4f, c.g * 1.4f, c.b * 1.4f, 1f);
+        s.active = true;
+
+        s.root.transform.position = muzzle.position;
+        s.root.transform.rotation = muzzle.rotation * Quaternion.Euler(0f, 0f, s.rollDeg);
+        s.root.transform.localScale = Vector3.one * s.baseScale;
+        s.root.SetActive(true);
+        ApplyMuzzleColor(s.renderers, s.color);
+
+        // Mobile-First: zero PointLight por tiro no mobile; opcional apenas no preset NITIDO (gfx == 2)
+        if (Settings.gfx >= 2 && pooledMuzzleLamp != null)
+        {
+            pooledMuzzleLamp.transform.position = muzzle.position;
+            pooledMuzzleLamp.color = c;
+            pooledLampIntensity = 2.6f * Mathf.Clamp(scale, 0.6f, 1.8f);
+            pooledMuzzleLamp.intensity = pooledLampIntensity;
+            pooledMuzzleLamp.enabled = true;
+            pooledLampAge = 0f;
+            pooledLampLife = 0.042f;
+        }
+    }
+
+    static void SpawnMuzzleSmoke(Transform muzzle, float smokeAmount)
+    {
+        if (smokeAmount <= 0.05f) return;
+        lastMuzzleShotAt = Time.time;
+        if (Scale >= 0.35f && smokeAmount > 0.25f)
+        {
+            residualMuzzle = muzzle;
+            residualUntil = Time.time + 0.95f * Mathf.Clamp(smokeAmount, 0.4f, 1.5f);
+            nextResidualAt = Time.time + 0.14f;
+        }
+
+        int count = Mathf.Clamp(Mathf.RoundToInt(Random.Range(2f, 3.2f) * smokeAmount * Scale), 1, 4);
+        Vector3 fwd = muzzle.forward;
+        Vector3 right = muzzle.right;
+        Vector3 up = muzzle.up;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 vel = fwd * Random.Range(1.8f, 3.2f) + right * Random.Range(-0.45f, 0.45f) + up * Random.Range(0.15f, 0.65f);
+            EmitSmokePuff(muzzle.position + fwd * Random.Range(0.02f, 0.08f), vel,
+                          Random.Range(0.06f, 0.09f) * smokeAmount, Random.Range(0.20f, 0.30f) * smokeAmount,
+                          Random.Range(0.18f, 0.28f), Random.Range(0.35f, 0.58f));
+        }
+    }
+
+    static void EmitSmokePuff(Vector3 pos, Vector3 vel, float startSize, float endSize, float alpha, float life)
+    {
+        int idx = smokeCursor;
+        smokeCursor = (smokeCursor + 1) % SmokePoolSize;
+        ref SmokeSlot s = ref smokePool[idx];
+        s.pos = pos;
+        s.vel = vel;
+        s.rollDeg = Random.Range(0f, 360f);
+        s.rollSpeed = Random.Range(-45f, 45f);
+        s.startSize = startSize;
+        s.endSize = endSize;
+        s.startAlpha = alpha;
+        s.age = 0f;
+        s.life = life;
+        s.active = true;
+
+        s.root.transform.position = pos;
+        s.root.transform.localScale = Vector3.one * startSize;
+        s.root.SetActive(true);
+        ApplySmokeAlpha(s.rend, alpha);
+    }
+
+    static void ApplyMuzzleColor(Renderer[] rends, Color c)
+    {
+        muzzleMpb.SetColor(PropColor, c);
+        muzzleMpb.SetColor(PropBaseColor, c);
+        for (int i = 0; i < rends.Length; i++) rends[i].SetPropertyBlock(muzzleMpb);
+    }
+
+    static void ApplySmokeAlpha(Renderer rend, float a)
+    {
+        Color c = new Color(0.76f, 0.73f, 0.70f, a);
+        muzzleMpb.SetColor(PropColor, c);
+        muzzleMpb.SetColor(PropBaseColor, c);
+        rend.SetPropertyBlock(muzzleMpb);
+    }
+
+    internal static void TickMuzzlePools(float dt)
+    {
+        Camera cam = (Game.I != null && Game.I.pc != null && Game.I.pc.cam != null) ? Game.I.pc.cam : Camera.main;
+        Quaternion camRot = cam != null ? cam.transform.rotation : Quaternion.identity;
+
+        for (int i = 0; i < FlashPoolSize; i++)
+        {
+            ref FlashSlot s = ref flashPool[i];
+            if (!s.active) continue;
+            s.age += dt;
+            float k = s.age / s.life;
+            if (k >= 1f)
+            {
+                s.active = false;
+                s.root.SetActive(false);
+                continue;
+            }
+            if (s.follow != null)
+            {
+                s.root.transform.position = s.follow.position;
+                s.root.transform.rotation = s.follow.rotation * Quaternion.Euler(0f, 0f, s.rollDeg);
+            }
+            if (s.frontQuad != null && cam != null)
+                s.frontQuad.rotation = camRot * Quaternion.Euler(0f, 0f, s.rollDeg);
+
+            float fade = 1f - k * k;
+            float sc = s.baseScale * Mathf.Lerp(1f, 0.45f, k);
+            s.root.transform.localScale = Vector3.one * sc;
+            Color c = s.color;
+            c.a = fade;
+            ApplyMuzzleColor(s.renderers, c);
+        }
+
+        if (pooledMuzzleLamp != null && pooledMuzzleLamp.enabled)
+        {
+            pooledLampAge += dt;
+            float lk = pooledLampAge / Mathf.Max(0.001f, pooledLampLife);
+            if (lk >= 1f) pooledMuzzleLamp.enabled = false;
+            else pooledMuzzleLamp.intensity = pooledLampIntensity * (1f - lk);
+        }
+
+        // Fio residual de fumaca pos-rajada
+        if (residualMuzzle != null && Time.time < residualUntil)
+        {
+            if (Time.time > lastMuzzleShotAt + 0.08f && Time.time >= nextResidualAt)
+            {
+                nextResidualAt = Time.time + 0.18f;
+                Vector3 v = residualMuzzle.forward * 0.35f + Vector3.up * 0.45f + new Vector3(Random.Range(-0.12f, 0.12f), 0f, Random.Range(-0.12f, 0.12f));
+                EmitSmokePuff(residualMuzzle.position + residualMuzzle.forward * 0.03f, v, 0.045f, 0.18f, 0.14f, 0.68f);
+            }
+        }
+        else residualMuzzle = null;
+
+        float drag = Mathf.Exp(-5.5f * dt);
+        for (int i = 0; i < SmokePoolSize; i++)
+        {
+            ref SmokeSlot s = ref smokePool[i];
+            if (!s.active) continue;
+            s.age += dt;
+            float k = s.age / s.life;
+            if (k >= 1f)
+            {
+                s.active = false;
+                s.root.SetActive(false);
+                continue;
+            }
+            s.vel *= drag;
+            s.vel.y += 0.65f * dt;
+            s.pos += s.vel * dt;
+            s.rollDeg += s.rollSpeed * dt;
+            s.root.transform.position = s.pos;
+            s.root.transform.rotation = camRot * Quaternion.Euler(0f, 0f, s.rollDeg);
+            s.root.transform.localScale = Vector3.one * Mathf.Lerp(s.startSize, s.endSize, k);
+            float alpha = s.startAlpha * (1f - k) * (1f - k * 0.5f);
+            ApplySmokeAlpha(s.rend, alpha);
+        }
+    }
+
+    class MuzzleFxHost : MonoBehaviour
+    {
+        void Update() { TickMuzzlePools(Time.deltaTime); }
     }
 
     public static void Explosion(Vector3 pos, Color c, float radius)
@@ -291,7 +836,408 @@ public class Fx : MonoBehaviour
         return t;
     }
 
-    public static void Warm() { BloodAssets(); }
+    const int TracerPoolSize = 32;
+    const int SniperTrailPoolSize = 8;
+    const int SniperTrailMaxPts = 16;
+    const int DecalPoolSize = 18;
+
+    static Texture2D tracerTex, holeTex;
+    static Sprite holeSprite;
+    static Sprite[] bloodSplatSprites;
+    static Material tracerAddMat, tracerLineMat, impactAlphaMat;
+    static ParticleSystem impactDustPs, impactSparkPs, impactBloodPs;
+    static BallisticFxHost ballisticHost;
+
+    struct TracerSlot
+    {
+        public GameObject root;
+        public LineRenderer lr;
+        public Transform muzzleRef;
+        public Vector3 start, end;
+        public float width, age, life;
+        public Color color;
+        public bool active;
+    }
+
+    struct SniperTrailSlot
+    {
+        public GameObject root;
+        public LineRenderer lr;
+        public Vector3[] points;
+        public int count;
+        public float age, life;
+        public bool finished, active;
+    }
+
+    struct DecalSlot
+    {
+        public GameObject root;
+        public SpriteRenderer sr;
+        public Color baseColor;
+        public float age, life;
+        public bool active;
+    }
+
+    static TracerSlot[] tracerPool;
+    static SniperTrailSlot[] sniperTrailPool;
+    static DecalSlot[] decalPool;
+    static int tracerCursor, sniperTrailCursor, decalCursor;
+
+    static Material CreateAdditiveMaterial(Texture2D tex)
+    {
+        Shader addSh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        Material m;
+        if (addSh != null)
+        {
+            m = new Material(addSh);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 1f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Off);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.EnableKeyword("_BLENDMODE_ADD");
+            m.SetTexture("_BaseMap", tex);
+            m.renderQueue = 3000;
+        }
+        else
+        {
+            Shader fb = Shader.Find("Particles/Standard Unlit");
+            if (fb == null) fb = Shader.Find("Sprites/Default");
+            m = new Material(fb);
+            m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+            m.SetInt("_ZWrite", 0);
+            m.renderQueue = 3000;
+        }
+        m.mainTexture = tex;
+        return m;
+    }
+
+    static void BallisticAssets()
+    {
+        BloodAssets();
+        if (tracerTex == null)
+        {
+            const int W = 64, H = 32;
+            tracerTex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            tracerTex.wrapMode = TextureWrapMode.Clamp;
+            tracerTex.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                float vy = Mathf.Abs((y + 0.5f) / H * 2f - 1f);
+                float radial = Mathf.Pow(Mathf.Clamp01(1f - vy), 2.1f);
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W; // 0 = cauda, 1 = ponta da bala
+                    float head = Mathf.Clamp01((1f - u) / 0.14f);
+                    float tail = Mathf.Pow(Mathf.Clamp01(u / 0.86f), 1.6f);
+                    float along = u > 0.86f ? head : tail;
+                    float a = radial * along;
+                    Color c = Color.Lerp(new Color(1f, 0.72f, 0.30f, 1f), new Color(1f, 0.98f, 0.90f, 1f), Mathf.Clamp01((u - 0.55f) / 0.35f));
+                    px[y * W + x] = new Color(c.r, c.g, c.b, a);
+                }
+            }
+            tracerTex.SetPixels(px);
+            tracerTex.Apply();
+        }
+
+        if (holeTex == null)
+        {
+            const int S = 64;
+            holeTex = new Texture2D(S, S, TextureFormat.RGBA32, false);
+            holeTex.wrapMode = TextureWrapMode.Clamp;
+            holeTex.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[S * S];
+            for (int y = 0; y < S; y++)
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = (x + 0.5f) / S * 2f - 1f, dy = (y + 0.5f) / S * 2f - 1f;
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float n = Mathf.PerlinNoise(x * 0.22f + 1.7f, y * 0.22f + 5.3f);
+                    float core = Mathf.Clamp01((0.34f + n * 0.12f - d) / 0.08f);
+                    float rim = Mathf.Clamp01((0.68f + n * 0.18f - d) / 0.16f) * 0.42f;
+                    float a = Mathf.Max(core, rim);
+                    float shade = Mathf.Lerp(0.45f, 0.06f, core);
+                    px[y * S + x] = new Color(shade, shade, shade, a);
+                }
+            holeTex.SetPixels(px);
+            holeTex.Apply();
+            holeSprite = Sprite.Create(holeTex, new Rect(0f, 0f, S, S), new Vector2(0.5f, 0.5f), S);
+        }
+
+        if (bloodSplatSprites == null && splatTex != null)
+        {
+            bloodSplatSprites = new Sprite[splatTex.Length];
+            for (int i = 0; i < splatTex.Length; i++)
+                bloodSplatSprites[i] = Sprite.Create(splatTex[i], new Rect(0f, 0f, splatTex[i].width, splatTex[i].height), new Vector2(0.5f, 0.5f), splatTex[i].width);
+        }
+
+        if (tracerAddMat == null) tracerAddMat = CreateAdditiveMaterial(tracerTex);
+        if (tracerLineMat == null)
+        {
+            tracerLineMat = new Material(Shader.Find("Sprites/Default"));
+            tracerLineMat.renderQueue = 3002;
+        }
+        if (impactAlphaMat == null)
+        {
+            impactAlphaMat = new Material(Shader.Find("Sprites/Default"));
+            impactAlphaMat.mainTexture = puffTex;
+            impactAlphaMat.renderQueue = 3001;
+        }
+    }
+
+    static ParticleSystem CreateSharedPs(Transform parent, string name, Material mat, float gravity, int maxP, bool stretch, float velScale, float lenScale)
+    {
+        GameObject g = new GameObject(name);
+        g.transform.SetParent(parent, false);
+        ParticleSystem ps = g.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.gravityModifier = gravity;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = maxP;
+        var em = ps.emission;
+        em.enabled = false;
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        Gradient gr = new Gradient();
+        gr.SetKeys(new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                   new GradientAlphaKey[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.75f, 0.45f), new GradientAlphaKey(0f, 1f) });
+        col.color = new ParticleSystem.MinMaxGradient(gr);
+        var r = g.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+        r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+        if (stretch)
+        {
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = velScale;
+            r.lengthScale = lenScale;
+        }
+        return ps;
+    }
+
+    static void EnsureBallisticPool()
+    {
+        if (ballisticHost != null && tracerPool != null && decalPool != null) return;
+        BallisticAssets();
+
+        GameObject hostGo = new GameObject("BallisticFxPool");
+        ballisticHost = hostGo.AddComponent<BallisticFxHost>();
+
+        impactDustPs = CreateSharedPs(hostGo.transform, "ps_dust", impactAlphaMat, 0.25f, 96, false, 0f, 1f);
+        var dustSz = impactDustPs.sizeOverLifetime;
+        dustSz.enabled = true;
+        dustSz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.85f, 1f, 1.55f));
+
+        impactSparkPs = CreateSharedPs(hostGo.transform, "ps_spark", tracerAddMat, 1.4f, 64, true, 0.035f, 1.8f);
+        impactBloodPs = CreateSharedPs(hostGo.transform, "ps_blood", impactAlphaMat, 1.6f, 80, true, 0.04f, 1.4f);
+
+        tracerPool = new TracerSlot[TracerPoolSize];
+        for (int i = 0; i < TracerPoolSize; i++)
+        {
+            GameObject g = new GameObject("tr_" + i);
+            g.transform.SetParent(hostGo.transform, false);
+            LineRenderer lr = g.AddComponent<LineRenderer>();
+            lr.sharedMaterial = tracerLineMat;
+            lr.positionCount = 2;
+            lr.useWorldSpace = true;
+            lr.numCapVertices = 0;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            lr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            g.SetActive(false);
+            tracerPool[i] = new TracerSlot { root = g, lr = lr };
+        }
+
+        sniperTrailPool = new SniperTrailSlot[SniperTrailPoolSize];
+        AnimationCurve sniperCurve = new AnimationCurve(new Keyframe(0f, 0.008f), new Keyframe(0.75f, 0.016f), new Keyframe(1f, 0.022f));
+        for (int i = 0; i < SniperTrailPoolSize; i++)
+        {
+            GameObject g = new GameObject("st_" + i);
+            g.transform.SetParent(hostGo.transform, false);
+            LineRenderer lr = g.AddComponent<LineRenderer>();
+            lr.sharedMaterial = tracerLineMat;
+            lr.useWorldSpace = true;
+            lr.widthCurve = sniperCurve;
+            lr.widthMultiplier = 1f;
+            lr.numCapVertices = 2;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            lr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            g.SetActive(false);
+            sniperTrailPool[i] = new SniperTrailSlot { root = g, lr = lr, points = new Vector3[SniperTrailMaxPts] };
+        }
+
+        decalPool = new DecalSlot[DecalPoolSize];
+        for (int i = 0; i < DecalPoolSize; i++)
+        {
+            GameObject g = new GameObject("dc_" + i);
+            g.transform.SetParent(hostGo.transform, false);
+            SpriteRenderer sr = g.AddComponent<SpriteRenderer>();
+            sr.sharedMaterial = impactAlphaMat;
+            sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            sr.receiveShadows = false;
+            sr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            sr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            g.SetActive(false);
+            decalPool[i] = new DecalSlot { root = g, sr = sr };
+        }
+        tracerCursor = 0;
+        sniperTrailCursor = 0;
+        decalCursor = 0;
+    }
+
+    static void EmitDust(Vector3 pos, Vector3 vel, float size, float life, Color col)
+    {
+        if (impactDustPs == null) return;
+        var ep = new ParticleSystem.EmitParams
+        {
+            position = pos,
+            velocity = vel,
+            startSize = size,
+            startLifetime = life,
+            startColor = col,
+            rotation = Random.Range(0f, 360f)
+        };
+        impactDustPs.Emit(ep, 1);
+    }
+
+    static void EmitSpark(Vector3 pos, Vector3 vel, float size, float life, Color col)
+    {
+        if (impactSparkPs == null) return;
+        var ep = new ParticleSystem.EmitParams
+        {
+            position = pos,
+            velocity = vel,
+            startSize = size,
+            startLifetime = life,
+            startColor = col
+        };
+        impactSparkPs.Emit(ep, 1);
+    }
+
+    static void EmitBloodDrop(Vector3 pos, Vector3 vel, float size, float life, Color col)
+    {
+        if (impactBloodPs == null) return;
+        var ep = new ParticleSystem.EmitParams
+        {
+            position = pos,
+            velocity = vel,
+            startSize = size,
+            startLifetime = life,
+            startColor = col
+        };
+        impactBloodPs.Emit(ep, 1);
+    }
+
+    static void EmitDecal(Vector3 p, Vector3 n, Sprite spr, Color col, float size, float life)
+    {
+        if (decalPool == null || spr == null) return;
+        int idx = decalCursor;
+        decalCursor = (decalCursor + 1) % DecalPoolSize;
+        ref DecalSlot s = ref decalPool[idx];
+        s.baseColor = col;
+        s.age = 0f;
+        s.life = life;
+        s.active = true;
+        s.sr.sprite = spr;
+        s.sr.color = col;
+        s.root.transform.position = p + n * 0.015f;
+        s.root.transform.rotation = Quaternion.LookRotation(-n) * Quaternion.Euler(0f, 0f, Random.value * 360f);
+        s.root.transform.localScale = Vector3.one * size;
+        s.root.SetActive(true);
+    }
+
+    internal static void TickBallisticPools(float dt)
+    {
+        for (int i = 0; i < TracerPoolSize; i++)
+        {
+            ref TracerSlot s = ref tracerPool[i];
+            if (!s.active) continue;
+            s.age += dt;
+            if (s.age >= s.life)
+            {
+                s.active = false;
+                s.muzzleRef = null;
+                s.root.SetActive(false);
+                continue;
+            }
+            float k = Mathf.Clamp01(s.age / s.life);
+            if (k < 0.25f && s.age < 0.025f && s.muzzleRef != null && s.muzzleRef.gameObject.activeInHierarchy)
+                s.start = s.muzzleRef.position;
+
+            float headT = Mathf.Clamp01(k / 0.45f);
+            float tailT = Mathf.Clamp01((k - 0.12f) / 0.88f);
+            float dist = Vector3.Distance(s.start, s.end);
+            if (dist > 10f) tailT = Mathf.Max(tailT, headT - (10f / dist));
+
+            s.lr.SetPosition(0, Vector3.Lerp(s.start, s.end, tailT));
+            s.lr.SetPosition(1, Vector3.Lerp(s.start, s.end, headT));
+
+            float fade = 1f - k * k;
+            Color col = s.color;
+            col.a *= fade;
+            s.lr.startColor = new Color(col.r, col.g, col.b, col.a * 0.35f);
+            s.lr.endColor = col;
+        }
+
+        if (sniperTrailPool != null)
+        {
+            for (int i = 0; i < SniperTrailPoolSize; i++)
+            {
+                ref SniperTrailSlot s = ref sniperTrailPool[i];
+                if (!s.active || !s.finished) continue;
+                s.age += dt;
+                float k = s.age / s.life;
+                if (k >= 1f)
+                {
+                    s.active = false;
+                    s.root.SetActive(false);
+                    continue;
+                }
+                float fade = (1f - k) * (1f - k * 0.4f);
+                s.lr.startColor = new Color(0.88f, 0.90f, 0.94f, 0.04f * fade);
+                s.lr.endColor = new Color(0.96f, 0.95f, 0.92f, 0.48f * fade);
+            }
+        }
+
+        for (int i = 0; i < DecalPoolSize; i++)
+        {
+            ref DecalSlot s = ref decalPool[i];
+            if (!s.active) continue;
+            s.age += dt;
+            float left = s.life - s.age;
+            if (left <= 0f)
+            {
+                s.active = false;
+                s.root.SetActive(false);
+                continue;
+            }
+            if (left < 3f)
+            {
+                Color c = s.baseColor;
+                c.a *= Mathf.Clamp01(left / 3f);
+                s.sr.color = c;
+            }
+        }
+    }
+
+    class BallisticFxHost : MonoBehaviour
+    {
+        void Update() { TickBallisticPools(Time.deltaTime); }
+    }
+
+    public static void Warm() { BloodAssets(); MuzzleAssets(); BallisticAssets(); }
 
     // Primeira superficie do cenario no caminho (ignora atores e veiculos).
     static bool WorldRay(Vector3 from, Vector3 dir, float dist, out RaycastHit best)
@@ -371,42 +1317,69 @@ public class Fx : MonoBehaviour
         Destroy(g, life + 0.6f);
     }
 
-    // Acerto de bala/explosao em quem sangra. dir = para onde a bala ia.
+    // Acerto de bala/explosao em quem sangra (100% pooled). dir = para onde a bala ia.
     public static void Blood(Vector3 point, Vector3 dir, float dmg, bool head)
     {
         if (bloodFrame != Time.frameCount) { bloodFrame = Time.frameCount; bloodCount = 0; }
         if (++bloodCount > (Scale < 1f ? 3 : 7)) return;
-        BloodAssets();
+        EnsureBallisticPool();
         if (dir.sqrMagnitude < 0.0001f) dir = Random.onUnitSphere;
         dir.Normalize();
-        float k = Mathf.Clamp(dmg / 40f, 0.45f, 2.2f) * (head ? 1.4f : 1f);
+        float k = Mathf.Clamp(dmg / 40f, 0.45f, 1.8f) * (head ? 1.35f : 1f);
         float rk = Mathf.Sqrt(k);
-        // Jato de saida (segue a bala), respingo de entrada (volta para o atirador) e nevoa.
-        Spray(point, dir + Vector3.up * 0.12f, Mathf.RoundToInt(14f * k), 2f, 6.5f * rk, 0.03f, 0.085f, 20f, 0.55f);
-        Spray(point, -dir + Vector3.up * 0.35f, Mathf.RoundToInt(6f * k), 0.8f, 2.8f, 0.025f, 0.07f, 38f, 0.42f);
-        Burst(point, mistMat, Mathf.RoundToInt(4f * k), 0.22f, 0.42f, 0.2f, 1.1f, 0.16f * rk, 0.36f * rk, 0.25f, 1.9f, 0.04f);
-        if (Time.time - fleshAt > 0.07f) { fleshAt = Time.time; Sfx.At("flesh", point, 0.55f, head ? 1.25f : 1f); }
+        Color dropCol = new Color(0.45f, 0.01f, 0.01f, 0.92f);
 
-        RaycastHit h;
-        // Mancha na parede atras do alvo.
-        if (WorldRay(point, dir, 3.4f, out h))
-            Decal(h.point, h.normal, Random.Range(0.5f, 0.85f) * rk * Mathf.Lerp(1f, 0.6f, h.distance / 3.4f), 30f, 0.12f);
-        // Gotas no chao, um pouco a frente do alvo.
-        if (Random.value < 0.55f * k)
+        int outCount = Mathf.Clamp(Mathf.RoundToInt(7f * k * Scale), 2, 10);
+        for (int i = 0; i < outCount; i++)
         {
-            Vector3 from = point + dir * Random.Range(0.15f, 0.9f) + new Vector3(Random.Range(-0.25f, 0.25f), 0f, Random.Range(-0.25f, 0.25f));
-            if (WorldRay(from, Vector3.down, 3.5f, out h)) Decal(h.point, h.normal, Random.Range(0.2f, 0.42f) * rk, 30f, 0.25f);
+            Vector3 v = (dir + Vector3.up * 0.12f + Random.insideUnitSphere * 0.35f).normalized * Random.Range(2.0f, 5.5f * rk);
+            EmitBloodDrop(point, v, Random.Range(0.03f, 0.075f), Random.Range(0.28f, 0.50f), dropCol);
+        }
+        int inCount = Mathf.Clamp(Mathf.RoundToInt(3f * k * Scale), 1, 4);
+        for (int i = 0; i < inCount; i++)
+        {
+            Vector3 v = (-dir + Vector3.up * 0.3f + Random.insideUnitSphere * 0.55f).normalized * Random.Range(0.9f, 2.4f);
+            EmitBloodDrop(point, v, Random.Range(0.025f, 0.06f), Random.Range(0.22f, 0.38f), dropCol);
+        }
+        EmitDust(point, dir * 0.4f + Vector3.up * 0.25f, 0.18f * rk, 0.30f, new Color(0.38f, 0.02f, 0.02f, 0.42f));
+        if (Time.time - fleshAt > 0.07f)
+        {
+            fleshAt = Time.time;
+            Sfx.At("flesh", point, 0.55f, head ? 1.25f : 1f);
+            if (head) Sfx.At("headshot", point, 0.45f, Random.Range(0.96f, 1.04f));
+        }
+
+        if (bloodSplatSprites == null || bloodSplatSprites.Length == 0) return;
+        RaycastHit h;
+        Color splatCol = new Color(0.36f, 0.008f, 0.008f, 0.88f);
+        if (WorldRay(point, dir, 3.0f, out h))
+            EmitDecal(h.point, h.normal, bloodSplatSprites[Random.Range(0, bloodSplatSprites.Length)], splatCol, Random.Range(0.42f, 0.72f) * rk, 18f);
+        if (Random.value < 0.50f * k)
+        {
+            Vector3 from = point + dir * Random.Range(0.15f, 0.85f) + new Vector3(Random.Range(-0.22f, 0.22f), 0f, Random.Range(-0.22f, 0.22f));
+            if (WorldRay(from, Vector3.down, 3.2f, out h))
+                EmitDecal(h.point, h.normal, bloodSplatSprites[Random.Range(0, bloodSplatSprites.Length)], splatCol, Random.Range(0.22f, 0.38f) * rk, 18f);
         }
     }
 
-    // Morte: jorro maior e uma poca que cresce devagar embaixo do corpo.
+    // Morte: jorro maior e poca discreta embaixo do corpo (pooled).
     public static void BloodDeath(Vector3 chest, Vector3 feet)
     {
-        BloodAssets();
-        Spray(chest, Vector3.up, Mathf.RoundToInt(22f), 1.5f, 5f, 0.035f, 0.1f, 55f, 0.7f);
-        Burst(chest, mistMat, 6, 0.3f, 0.55f, 0.3f, 1.4f, 0.3f, 0.55f, 0.25f, 1.9f, 0.08f);
-        RaycastHit h;
-        if (WorldRay(feet + Vector3.up * 0.6f, Vector3.down, 3f, out h)) Decal(h.point, h.normal, Random.Range(1.3f, 1.7f), 40f, 3.2f);
+        EnsureBallisticPool();
+        Color dropCol = new Color(0.45f, 0.01f, 0.01f, 0.92f);
+        int cnt = Mathf.Clamp(Mathf.RoundToInt(14f * Scale), 4, 16);
+        for (int i = 0; i < cnt; i++)
+        {
+            Vector3 v = (Vector3.up * 0.7f + Random.insideUnitSphere * 0.8f).normalized * Random.Range(1.5f, 4.5f);
+            EmitBloodDrop(chest, v, Random.Range(0.035f, 0.085f), Random.Range(0.4f, 0.68f), dropCol);
+        }
+        EmitDust(chest, Vector3.up * 0.4f, 0.32f, 0.42f, new Color(0.38f, 0.02f, 0.02f, 0.45f));
+        if (bloodSplatSprites != null && bloodSplatSprites.Length > 0)
+        {
+            RaycastHit h;
+            if (WorldRay(feet + Vector3.up * 0.6f, Vector3.down, 3f, out h))
+                EmitDecal(h.point, h.normal, bloodSplatSprites[Random.Range(0, bloodSplatSprites.Length)], new Color(0.34f, 0.008f, 0.008f, 0.90f), Random.Range(1.0f, 1.35f), 22f);
+        }
     }
 
     // ---------- Dano levado: brilho vermelho nas bordas da tela (sem respingo) ----------

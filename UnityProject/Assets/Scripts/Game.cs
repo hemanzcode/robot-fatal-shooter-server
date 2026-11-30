@@ -802,7 +802,7 @@ public class Game : MonoBehaviour
         hitTime = Time.time;
         hitHead = head;
         hitKill = kill;
-        Sfx.UI(head ? "headshot" : "hit", 0.6f);
+        Sfx.UI(head ? "headshot" : "hit", head ? 0.78f : 0.6f, head && kill ? 1.04f : 1f);
     }
 
     public void Banner(string text) { banner = text; bannerTime = Time.time; }
@@ -852,6 +852,33 @@ public class Game : MonoBehaviour
         Fill(x + 2f, y + 2f, (w - 4f) * Mathf.Clamp01(k), h - 4f, c);
     }
 
+    static Texture2D scopeMaskTex;
+
+    static void EnsureScopeMask()
+    {
+        if (scopeMaskTex != null) return;
+        const int S = 512;
+        scopeMaskTex = new Texture2D(S, S, TextureFormat.RGBA32, false);
+        scopeMaskTex.wrapMode = TextureWrapMode.Clamp;
+        scopeMaskTex.filterMode = FilterMode.Bilinear;
+        Color[] px = new Color[S * S];
+        for (int y = 0; y < S; y++)
+        {
+            float dy = (y + 0.5f) / S * 2f - 1f;
+            for (int x = 0; x < S; x++)
+            {
+                float dx = (x + 0.5f) / S * 2f - 1f;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float vignette = Mathf.SmoothStep(0f, 0.28f, Mathf.InverseLerp(0.78f, 0.992f, dist));
+                float rim = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.990f, 1.002f, dist));
+                float a = Mathf.Lerp(vignette, 0.92f, rim);
+                px[y * S + x] = new Color(0f, 0f, 0f, a);
+            }
+        }
+        scopeMaskTex.SetPixels(px);
+        scopeMaskTex.Apply();
+    }
+
     void OnGUI()
     {
         if (state == State.Menu || player == null || pc == null || pc.cam == null) return;
@@ -869,6 +896,7 @@ public class Game : MonoBehaviour
         bool scoped = player.alive && pc.ads && pc.cur == 2 && pc.cam.fieldOfView < 40f;
         if (scoped)
         {
+            EnsureScopeMask();
             float r = vh * 0.42f;
             Color blk = new Color(0f, 0f, 0f, 0.92f);
             Fill(0f, 0f, cx - r, vh, blk);
@@ -881,6 +909,9 @@ public class Game : MonoBehaviour
             Fill(cx - 0.75f, cy - r, 1.5f, r * 2f, rc);
             for (int i = 1; i <= 4; i++) Fill(cx - 14f + i * 2f, cy + i * 26f, 28f - i * 4f, 1.5f, rc);
             Fill(cx - r, cy - 3f, r * 0.55f, 6f, rc); Fill(cx + r * 0.45f, cy - 3f, r * 0.55f, 6f, rc); Fill(cx - 3f, cy + r * 0.45f, 6f, r * 0.55f, rc);
+            // Mascara circular com leve vinheta interna e borda nitida.
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(cx - r, cy - r, r * 2f, r * 2f), scopeMaskTex);
             if (GameInput.Sprint) Text(cx - 200f, cy + r - 60f, 400f, 26f, "PRENDENDO O FOLEGO", 16, Color.white, TextAnchor.MiddleCenter);
             else Text(cx - 200f, cy + r - 60f, 400f, 26f, "SHIFT  -  PRENDER O FOLEGO", 14, new Color(1f, 1f, 1f, 0.6f), TextAnchor.MiddleCenter);
         }
@@ -910,7 +941,7 @@ public class Game : MonoBehaviour
         // Mira tatica (Crosshair reformulado + Hitmarker estilo Call of Duty)
         if (player.alive && !matchOver && !scoped && !(player.vehicle is Bike))
         {
-            if (!(pc.ads && pc.cur != 1))
+            if (!pc.ads)
             {
                 if (Aim.chOn) Aim.Draw(cx, cy, pc.curSpread);   // mira personalizada (OPCOES > MIRA)
                 else
@@ -943,12 +974,21 @@ public class Game : MonoBehaviour
                     }
                 }
             }
-            // Mirando (ADS): ponto vermelho limpo com contorno sutil
-            if (pc.ads && (pc.cur == 0 || pc.cur == 3 || pc.cur == 4))
+            // Mirando (ADS): ponto vermelho limpo com contorno sutil (mais discreto em VETOR e PULSO para nao cobrir o alvo no iron sight)
+            if (pc.ads && (pc.cur == 0 || pc.cur == 1 || pc.cur == 3 || pc.cur == 4))
             {
-                Fill(cx - 3.5f, cy - 3.5f, 7f, 7f, new Color(0f, 0f, 0f, 0.55f));
-                Fill(cx - 2.5f, cy - 2.5f, 5f, 5f, new Color(1f, 0.14f, 0.12f, 0.96f));
-                Fill(cx - 1f, cy - 1f, 2f, 2f, new Color(1f, 0.75f, 0.75f, 0.95f));
+                if (pc.cur == 0 || pc.cur == 1)
+                {
+                    Fill(cx - 2.5f, cy - 2.5f, 5f, 5f, new Color(0f, 0f, 0f, 0.55f));
+                    Fill(cx - 1.5f, cy - 1.5f, 3f, 3f, new Color(1f, 0.18f, 0.15f, 0.96f));
+                    Fill(cx - 0.5f, cy - 0.5f, 1f, 1f, new Color(1f, 0.8f, 0.8f, 0.95f));
+                }
+                else
+                {
+                    Fill(cx - 3.5f, cy - 3.5f, 7f, 7f, new Color(0f, 0f, 0f, 0.55f));
+                    Fill(cx - 2.5f, cy - 2.5f, 5f, 5f, new Color(1f, 0.14f, 0.12f, 0.96f));
+                    Fill(cx - 1f, cy - 1f, 2f, 2f, new Color(1f, 0.75f, 0.75f, 0.95f));
+                }
             }
         }
         float ht = Time.time - hitTime;

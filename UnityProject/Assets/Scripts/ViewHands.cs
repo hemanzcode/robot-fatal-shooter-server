@@ -6,13 +6,12 @@ using UnityEngine;
 public class ViewHands
 {
     // Punho (mao direita) e apoio (mao esquerda) por arma: posicao e rotacao no espaco da arma.
-    static readonly Vector3[] GripP = { new Vector3(0f, -0.072f, -0.03f), new Vector3(0f, -0.045f, -0.105f), new Vector3(0f, -0.095f, -0.015f), new Vector3(0f, -0.07f, -0.02f), new Vector3(0f, -0.085f, -0.035f) };
-    static readonly Vector3[] GripR = { new Vector3(18f, 0f, 0f), new Vector3(-50f, 0f, 0f), new Vector3(18f, 0f, 0f), new Vector3(10f, 0f, 0f), new Vector3(18f, 0f, 0f) };
-    static readonly Vector3[] SupP = { new Vector3(0f, 0.042f, 0.2f), new Vector3(0f, 0.019f, 0.34f), new Vector3(0f, -0.012f, 0.18f), new Vector3(0f, -0.07f, 0.185f), new Vector3(0f, -0.078f, 0.205f) };
+    static readonly Vector3[] GripP = { new Vector3(0.026f, -0.110f, -0.080f), new Vector3(0.028f, -0.128f, -0.205f), new Vector3(0.024f, -0.112f, -0.112f), new Vector3(0.024f, -0.136f, -0.092f), new Vector3(0.024f, -0.110f, -0.165f) };
+    static readonly Vector3[] GripR = { new Vector3(-30f, -8f, -4f), new Vector3(-26f, -8f, -4f), new Vector3(-28f, -8f, -4f), new Vector3(-26f, -8f, -4f), new Vector3(-28f, -8f, -4f) };
+    static readonly Vector3[] SupP = { new Vector3(-0.022f, -0.008f, 0.175f), new Vector3(-0.022f, -0.042f, 0.305f), new Vector3(-0.023f, -0.044f, 0.165f), new Vector3(-0.024f, -0.138f, 0.115f), new Vector3(-0.020f, -0.042f, 0.055f) };
     // Guarda-mao horizontal (VETOR, PULSO, SNIPER): mao "de lado", copiada da pose do CS:GO —
     // costas da mao na lateral esquerda, polegar por cima apontando para a frente, dedos por baixo (escondidos).
-    static readonly Quaternion Under = Quaternion.identity;   // mao lateral (HandSide) ja vem montada no guarda-mao
-    static readonly Quaternion[] SupR = { Under, Under, Under, Quaternion.Euler(10f, 0f, 0f), Quaternion.Euler(-22f, 0f, 0f) };
+    static readonly Quaternion[] SupR = { Quaternion.Euler(-4f, 22f, 68f), Quaternion.Euler(-4f, 22f, 68f), Quaternion.Euler(-4f, 22f, 68f), Quaternion.Euler(-24f, 14f, 10f), Quaternion.Euler(-4f, 22f, 68f) };
 
     // Ombros/cotovelos no espaco da CAMERA: o antebraco sai da mao em direcao a eles,
     // assim quando a arma gira na recarga os bracos continuam vindo de baixo da tela.
@@ -22,7 +21,12 @@ public class ViewHands
 
     Transform root;
     Transform hR, hL, hLs, fR, fL;
-    bool hasArmMesh;
+    bool hasArmMesh, hasArmR, hasArmL;
+    bool usingRiggedIK;
+    GameObject viewArmsGo;
+    ViewmodelIKSync ikSync;
+    GameObject[] weaponVms;
+    WeaponSocketProfile[] weaponProfiles;
     GameObject shell;
     Transform[] mag;
     Vector3[] magHome;
@@ -35,21 +39,70 @@ public class ViewHands
     public ViewHands(Transform vmRoot, GameObject[] vms, int team)
     {
         root = vmRoot;
+        weaponVms = vms;
+        weaponProfiles = new WeaponSocketProfile[vms.Length];
+        for (int i = 0; i < vms.Length; i++) weaponProfiles[i] = WeaponArt.LoadProfile(i);
+
         // Estilo tatico: luva fechada de couro preto e manga de uniforme.
         Material glove = Art.Mat(new Color(0.075f, 0.07f, 0.066f), Color.black, 0f, default(Color), 0.45f, 0.02f);
         Material plate = Art.Mat(new Color(0.16f, 0.16f, 0.165f), Color.black, 0f, default(Color), 0.3f, 0.05f);
         Material sleeve = Art.Mat(new Color(0.34f, 0.35f, 0.28f), Color.black, 0f, default(Color), 0.08f, 0f);
         Material stripe = Art.Mat(Art.TeamColor(team) * 0.55f, Color.black, 0f, default(Color), 0.2f, 0f);
+        Material handsAtlas = HandsAtlas(team);
 
-        hR = Hand("handR", glove, plate, false);
-        hL = Hand("handL", glove, plate, true);
-        hLs = HandSide("handLside", glove, plate);
-        fR = Forearm("foreR", sleeve, plate, stripe, glove);
-        fL = Forearm("foreL", sleeve, plate, stripe, glove);
+        GameObject armsPrefab = Resources.Load<GameObject>("Hands/ViewArms");
+        if (armsPrefab != null)
+        {
+            Transform armsParent = root.parent != null ? root.parent : root;
+            viewArmsGo = Object.Instantiate(armsPrefab, armsParent);
+            viewArmsGo.name = "ViewArms";
+            viewArmsGo.transform.localPosition = new Vector3(0f, -0.23f, 0.22f);
+            viewArmsGo.transform.localRotation = Quaternion.identity;
+            viewArmsGo.transform.localScale = new Vector3(1.14f, 1.14f, 1.22f);
+            if (handsAtlas != null)
+            {
+                foreach (Renderer r in viewArmsGo.GetComponentsInChildren<Renderer>(true))
+                {
+                    Material[] ms = r.sharedMaterials;
+                    for (int i = 0; i < ms.Length; i++) ms[i] = handsAtlas;
+                    r.sharedMaterials = ms;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            foreach (Collider c in viewArmsGo.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+            ikSync = viewArmsGo.GetComponent<ViewmodelIKSync>();
+            if (ikSync != null)
+            {
+                ikSync.SetCameraSpaceReference(root.parent);
+                ikSync.EnsureMobileRendererSettings();
+            }
+            usingRiggedIK = ikSync != null;
+        }
+
+        if (!usingRiggedIK)
+        {
+            hR = LoadArmMesh("Hands/ArmR", "handR", handsAtlas);
+            if (hR != null) hasArmR = true;
+            else hR = Hand("handR", glove, plate, false);
+
+            hL = LoadArmMesh("Hands/ArmL", "handL", handsAtlas);
+            if (hL != null) hasArmL = true;
+            else hL = Hand("handL", glove, plate, true);
+
+            hLs = LoadArmMesh("Hands/ArmLSide", "handLside", handsAtlas);
+            if (hLs != null) hasArmMesh = true;
+            else hLs = HandSide("handLside", glove, plate);
+
+            fR = hasArmR ? new GameObject("foreR").transform : Forearm("foreR", sleeve, plate, stripe, glove);
+            if (hasArmR) fR.SetParent(root, false);
+            fL = (hasArmL && hasArmMesh) ? new GameObject("foreL").transform : Forearm("foreL", sleeve, plate, stripe, glove);
+            if (hasArmL && hasArmMesh) fL.SetParent(root, false);
+        }
 
         // Cartucho da escopeta (na mao esquerda durante a recarga).
         shell = new GameObject("shell");
-        shell.transform.SetParent(hLs, false);
+        Transform shellParent = usingRiggedIK && ikSync.leftHandTarget != null ? ikSync.leftHandTarget : hLs;
+        if (shellParent != null) shell.transform.SetParent(shellParent, false);
         shell.transform.localPosition = new Vector3(0f, 0f, 0.03f);
         shell.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         Art.Prim(PrimitiveType.Cylinder, shell.transform, new Vector3(0f, 0.008f, 0f), new Vector3(0.019f, 0.022f, 0.019f), Art.Mat(new Color(0.6f, 0.06f, 0.05f), Color.black, 0f, default(Color), 0.4f, 0f), false, "hull");
@@ -79,6 +132,47 @@ public class ViewHands
             mag[i] = piv.transform;
             magHome[i] = piv.transform.localPosition;
         }
+    }
+
+    static Material HandsAtlas(int team)
+    {
+        Texture2D a = Resources.Load<Texture2D>("Hands/Tex/Hands_a");
+        if (a == null) return null;
+        Shader sh = Resources.Load<Shader>("SkinSurface") ?? Shader.Find("NeonArena/SkinSurface");
+        if (sh == null) return null;
+        Material m = new Material(sh);
+        m.SetTexture("_BaseMap", a);
+        Texture2D n = Resources.Load<Texture2D>("Hands/Tex/Hands_n");
+        Texture2D mk = Resources.Load<Texture2D>("Hands/Tex/Hands_m");
+        if (n != null) m.SetTexture("_NormalMap", n);
+        if (mk != null) m.SetTexture("_MaskMap", mk);
+        m.SetColor("_Color", Color.white);
+        Color tc = Art.TeamColor(team);
+        tc.a = 1f;
+        m.SetColor("_TeamColor", tc);
+        m.SetFloat("_UseMaps", 1f);
+        return m;
+    }
+
+    Transform LoadArmMesh(string resourcePath, string goName, Material atlasMat)
+    {
+        if (atlasMat == null) return null;
+        GameObject src = Resources.Load<GameObject>(resourcePath);
+        if (src == null) return null;
+        GameObject g = Object.Instantiate(src, root);
+        g.name = goName;
+        g.transform.localPosition = Vector3.zero;
+        g.transform.localRotation = Quaternion.identity;
+        g.transform.localScale = Vector3.one;
+        foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] ms = r.sharedMaterials;
+            for (int i = 0; i < ms.Length; i++) ms[i] = atlasMat;
+            r.sharedMaterials = ms;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        foreach (Collider c in g.GetComponentsInChildren<Collider>(true)) Object.Destroy(c);
+        return g.transform;
     }
 
     // ---------- Construcao ----------
@@ -269,9 +363,107 @@ public class ViewHands
         return ps[ps.Length - 1];
     }
 
+    static void ApplyReloadProfileOffsets(WeaponSocketProfile prof, float t, int w, ref Pose L, ref Pose R, ref Vector3 dPos, ref Vector3 dRot)
+    {
+        if (prof == null) return;
+        float k = S(t, 0f, 0.12f) * (1f - S(t, 0.86f, 1f));
+        L.p += prof.magGrabPosOffset * k;
+        L.q = L.q * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(prof.magGrabRotOffset), k);
+        if (w == 2)
+        {
+            R.p += prof.boltGrabPosOffset * k;
+            R.q = R.q * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(prof.boltGrabRotOffset), k);
+        }
+        dPos += prof.reloadWeaponPosOffset * k;
+        dRot += prof.reloadWeaponRotOffset * k;
+    }
+
+    public static void EvaluateReloadPreview(int w, float t, WeaponSocketProfile prof, out Vector3 leftPos, out Quaternion leftRot, out Vector3 rightPos, out Quaternion rightRot, out Vector3 dPos, out Vector3 dRot)
+    {
+        dPos = Vector3.zero;
+        dRot = Vector3.zero;
+        Pose R = prof != null ? new Pose(prof.rightHandPos, prof.rightHandRot) : new Pose(GripP[w], GripR[w]);
+        Pose L = prof != null ? new Pose(prof.leftHandPos, prof.leftHandRot) : new Pose(SupP[w], SupR[w]);
+        float k = S(t, 0f, 0.12f) * (1f - S(t, 0.86f, 1f));
+        Vector3 mPos = Vector3.zero;
+        Quaternion mRot = Quaternion.identity;
+        bool mShow = true, shellShow = false;
+        // Usa instancia temporaria leve apenas para avaliar as curvas de recarga no Editor.
+        if (w == 0) { dRot = new Vector3(-8f, -16f, 24f) * k; dPos = new Vector3(-0.04f, 0.05f, 0.02f) * k; }
+        else if (w == 1) { dRot = new Vector3(-8f, -16f, 24f) * k; dPos = new Vector3(-0.04f, 0.05f, 0.02f) * k; }
+        else if (w == 2)
+        {
+            dRot = new Vector3(-7f, -15f, 22f) * k;
+            dPos = new Vector3(-0.04f, 0.05f, 0.02f) * k;
+            float bu = t < 0.5f ? Mathf.InverseLerp(0.02f, 0.3f, t) * 0.5f : 0.5f + Mathf.InverseLerp(0.72f, 0.96f, t) * 0.5f;
+            R = Bolt(bu, R);
+        }
+        else if (w == 3) { dRot = new Vector3(-14f, -18f, 10f) * k; dPos = new Vector3(-0.1f, 0.02f, -0.05f) * k; }
+        else if (w == 4) { dRot = new Vector3(10f, -15f, -25f) * k; dPos = new Vector3(-0.1f, 0.06f, 0f) * k; }
+
+        Vector3 magHomeFallback = Vector3.zero;
+        Pose grab = new Pose(magHomeFallback + MagGrab, MagGrabRot);
+        Pose rest = L;
+        Pose outP = new Pose(magHomeFallback + MagGrab + new Vector3(-0.01f, -0.13f, -0.03f), new Vector3(25f, 0f, 10f));
+        Pose away = new Pose(new Vector3(-0.2f, -0.45f, 0.05f), new Vector3(40f, 0f, 30f));
+        Pose below = new Pose(magHomeFallback + MagGrab + new Vector3(0f, -0.11f, -0.01f), new Vector3(16f, 0f, 0f));
+        Pose charge = new Pose(new Vector3(-0.07f, 0f, 0.1f), new Vector3(0f, 0f, 70f));
+        Pose pulled = new Pose(new Vector3(-0.042f, 0f, 0.1f), new Vector3(0f, 0f, 70f));
+        if (w == 0)
+        {
+            float[] ts = { 0f, 0.12f, 0.29f, 0.41f, 0.5f, 0.6f, 0.66f, 0.7f, 0.76f, 0.81f, 0.86f, 0.98f };
+            Pose[] ps = { rest, grab, outP, away, below, grab, new Pose(grab.p + new Vector3(0f, -0.025f, 0f), grab.q), grab, charge, pulled, charge, rest };
+            L = Track(t, ts, ps);
+        }
+        else if (w == 2)
+        {
+            float[] ts = { 0f, 0.3f, 0.38f, 0.5f, 0.58f, 0.66f, 0.74f, 0.9f };
+            Pose[] ps = { rest, grab, outP, away, below, grab, grab, rest };
+            L = Track(t, ts, ps);
+        }
+        else if (w == 3)
+        {
+            Pose g3 = new Pose(new Vector3(0f, -0.06f, -0.02f), new Vector3(90f, 0f, 0f));
+            Pose f3 = new Pose(g3.p + new Vector3(0f, 0f, 0.3f), g3.q);
+            Pose a3 = new Pose(new Vector3(-0.15f, -0.45f, 0.45f), new Vector3(60f, 0f, 20f));
+            float[] ts = { 0f, 0.15f, 0.27f, 0.38f, 0.5f, 0.66f, 0.72f, 0.9f };
+            Pose[] ps = { rest, g3, f3, a3, f3, g3, g3, rest };
+            L = Track(t, ts, ps);
+        }
+        else if (w == 4)
+        {
+            Pose g4 = new Pose(new Vector3(-0.012f, 0.03f, 0f), new Vector3(90f, 0f, 90f));
+            Pose l4 = new Pose(g4.p + new Vector3(-0.05f, 0.1f, -0.01f), new Vector3(90f, 0f, 70f));
+            Pose a4 = new Pose(new Vector3(-0.42f, -0.05f, 0.05f), new Vector3(60f, 0f, 40f));
+            Pose ab4 = new Pose(g4.p + new Vector3(-0.03f, 0.1f, 0f), new Vector3(90f, 0f, 80f));
+            float[] ts = { 0f, 0.14f, 0.28f, 0.4f, 0.47f, 0.6f, 0.7f, 0.76f, 0.92f };
+            Pose[] ps = { rest, g4, l4, a4, a4, ab4, g4, g4, rest };
+            L = Track(t, ts, ps);
+        }
+
+        ApplyReloadProfileOffsets(prof, t, w, ref L, ref R, ref dPos, ref dRot);
+        leftPos = L.p;
+        leftRot = L.q;
+        rightPos = R.p;
+        rightRot = R.q;
+        _ = mPos; _ = mRot; _ = mShow; _ = shellShow;
+    }
+
     void Cue(float t, float at, string id, float vol = 0.7f)
     {
         if (lastT < at && t >= at) Sfx.UI(id, vol);
+    }
+
+    public void SetVisible(bool visible)
+    {
+        if (usingRiggedIK && viewArmsGo != null && viewArmsGo.activeSelf != visible)
+            viewArmsGo.SetActive(visible);
+    }
+
+    public void SetAdsBlend(float t)
+    {
+        if (usingRiggedIK && ikSync != null)
+            ikSync.SetAdsBlend(t);
     }
 
     // Chamado por quadro. reloadT = 0..1 durante a recarga (ou -1). Devolve o deslocamento/rotacao extra da arma.
@@ -280,18 +472,42 @@ public class ViewHands
         dPos = Vector3.zero; dRot = Vector3.zero;
         bool show = visible;
         bool side = w <= 2;
-        if (hR.gameObject.activeSelf != show) { hR.gameObject.SetActive(show); fR.gameObject.SetActive(show); }
-        bool foreL = show && !(side && hasArmMesh);   // o braco modelado ja traz o antebraco
-        if (fL.gameObject.activeSelf != foreL) fL.gameObject.SetActive(foreL);
-        if (side) hLs.localScale = SideScale[w];
-        if (hLs.gameObject.activeSelf != (show && side)) hLs.gameObject.SetActive(show && side);
-        if (hL.gameObject.activeSelf != (show && !side)) hL.gameObject.SetActive(show && !side);
-        if (w != lastW) { lastT = -1f; lastShotT = 999f; lastW = w; }
+        if (usingRiggedIK)
+        {
+            if (viewArmsGo != null && viewArmsGo.activeSelf != show) viewArmsGo.SetActive(show);
+        }
+        else
+        {
+            if (hR.gameObject.activeSelf != show) hR.gameObject.SetActive(show);
+            bool foreR = show && !hasArmR;
+            if (fR.gameObject.activeSelf != foreR) fR.gameObject.SetActive(foreR);
+            bool foreL = show && !(side ? hasArmMesh : hasArmL);   // o braco modelado ja traz o antebraco
+            if (fL.gameObject.activeSelf != foreL) fL.gameObject.SetActive(foreL);
+            if (side) hLs.localScale = SideScale[w];
+            if (hLs.gameObject.activeSelf != (show && side)) hLs.gameObject.SetActive(show && side);
+            if (hL.gameObject.activeSelf != (show && !side)) hL.gameObject.SetActive(show && !side);
+        }
+        if (w != lastW)
+        {
+            lastT = -1f;
+            lastShotT = 999f;
+            lastW = w;
+            if (usingRiggedIK && ikSync != null && weaponVms != null && w >= 0 && w < weaponVms.Length)
+            {
+                WeaponSocketProfile prof = weaponProfiles != null && w < weaponProfiles.Length ? weaponProfiles[w] : null;
+                ikSync.SetActiveWeapon(weaponVms[w] != null ? weaponVms[w].transform : null, prof);
+            }
+        }
         if (reloadT < 0f) lastT = -1f;
         else if (lastT < 0f) { lastT = 0f; startedEmpty = empty; }
 
         Pose R = new Pose(GripP[w], GripR[w]);
         Pose L = new Pose(SupP[w], SupR[w]);
+        if (usingRiggedIK && weaponProfiles != null && w >= 0 && w < weaponProfiles.Length && weaponProfiles[w] != null)
+        {
+            R = new Pose(weaponProfiles[w].rightHandPos, weaponProfiles[w].rightHandRot);
+            L = new Pose(weaponProfiles[w].leftHandPos, weaponProfiles[w].leftHandRot);
+        }
         Vector3 home = magHome[w];
         Vector3 mPos = home; Quaternion mRot = Quaternion.identity; bool mShow = true;
         bool shellShow = false;
@@ -307,6 +523,8 @@ public class ViewHands
                 case 3: Launcher(t, ref L, ref mPos, ref mRot, ref mShow, ref dPos, ref dRot); break;
                 case 4: Plasma(t, ref L, ref mPos, ref mRot, ref mShow, ref dPos, ref dRot); break;
             }
+            WeaponSocketProfile prof = weaponProfiles != null && w >= 0 && w < weaponProfiles.Length ? weaponProfiles[w] : null;
+            ApplyReloadProfileOffsets(prof, t, w, ref L, ref R, ref dPos, ref dRot);
             lastT = t;
         }
         else
@@ -333,8 +551,20 @@ public class ViewHands
             if (w == 3 && empty) mShow = false;   // bazuca descarregada: sem foguete na boca
         }
 
-        Place(hR, fR, R, ShoulderR);
-        Place(side ? hLs : hL, fL, L, ShoulderL);
+        if (usingRiggedIK && ikSync != null)
+        {
+            bool pumpActive = reloadT < 0f && w == 1 && sinceShot > 0.12f && sinceShot < 0.55f;
+            bool boltActive = reloadT < 0f && w == 2 && sinceShot > 0.3f && sinceShot < 1.15f;
+            bool leftOv = reloadT >= 0f || pumpActive;
+            bool rightOv = (reloadT >= 0f && w == 2) || boltActive;
+            ikSync.SetLeftHandOverride(leftOv, L.p, L.q, 1f);
+            ikSync.SetRightHandOverride(rightOv, R.p, R.q, 1f);
+        }
+        else
+        {
+            Place(hR, fR, R, ShoulderR);
+            Place(side ? hLs : hL, fL, L, ShoulderL);
+        }
 
         if (magFound[w])
         {
@@ -349,6 +579,7 @@ public class ViewHands
     {
         hand.localPosition = p.p;
         hand.localRotation = p.q;
+        if ((hand == hR && hasArmR) || (hand == hL && hasArmL) || (hand == hLs && hasArmMesh)) return;
         Vector3 wl = hand == hLs ? SideWrist : new Vector3(hand == hL ? -0.03f : 0.03f, -0.025f, -0.08f);
         Vector3 wrist = p.p + p.q * wl;
         Vector3 sh = Quaternion.Inverse(root.localRotation) * (shoulder - root.localPosition);
