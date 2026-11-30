@@ -179,7 +179,20 @@ public static class Sfx
             case "hit":
                 return Make(id, 0.06f, t => Noise() * Mathf.Exp(-t * 110f) * 0.5f + Mathf.Sin(TAU * 1150f * t) * Mathf.Exp(-t * 70f) * 0.55f);
             case "headshot":
-                return Make(id, 0.12f, t => (Mathf.Sin(TAU * 2100f * t) * 0.55f + Mathf.Sin(TAU * 3150f * t) * 0.45f) * Mathf.Exp(-t * 45f) + Clack(t, 0.005f, 2600f, 80f, 0.4f));
+                // Impacto de capacete: estalo seco da bala + ressonancia metalica curta.
+                return Make(id, 0.16f, t =>
+                {
+                    lp += (Noise() - lp) * 0.45f;
+                    float snap = lp * Mathf.Exp(-t * 210f) * 0.85f + Sweep(t, 900f, 190f, 0.04f) * Mathf.Exp(-t * 140f) * 0.48f;
+                    float shell = (Mathf.Sin(TAU * 1006f * t) * 0.24f * Mathf.Exp(-t * 42f))
+                                + (Mathf.Sin(TAU * 1290f * t) * 0.45f * Mathf.Exp(-t * 28f))
+                                + (Mathf.Sin(TAU * 1986f * t) * 0.38f * Mathf.Exp(-t * 34f))
+                                + (Mathf.Sin(TAU * 2825f * t) * 0.28f * Mathf.Exp(-t * 44f))
+                                + (Mathf.Sin(TAU * 3934f * t) * 0.16f * Mathf.Exp(-t * 62f));
+                    float tr = t - 0.018f;
+                    float rattle = tr > 0f ? (Mathf.Sin(TAU * 2348f * tr) * 0.22f + Mathf.Sin(TAU * 3444f * tr) * 0.14f) * Mathf.Exp(-tr * 68f) : 0f;
+                    return snap + shell + rattle;
+                });
             case "kill":
                 return Make(id, 0.3f, t => Mathf.Sin(TAU * (t < 0.1f ? 660f : 990f) * t) * Mathf.Exp(-t * 9f) * 0.5f);
             case "hurt":

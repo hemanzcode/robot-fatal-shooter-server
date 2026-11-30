@@ -755,6 +755,10 @@ public class Menus : MonoBehaviour
         Hint(x, y + 42f, w, "Abre ao correr, pular e atirar (mostra a precisao da arma). Desligado: fica parada.");
         y += g;
         if (Button(x, y + 2f, w, 46f, "RESTAURAR MIRA (SO A APARENCIA)", false, 18)) Aim.ResetCrosshair();
+        y += 60f;
+        bool nextShowDamage = Toggle(x, y, w, "EXIBIR DANO", Settings.showDamage);
+        if (nextShowDamage != Settings.showDamage) { Settings.showDamage = nextShowDamage; Settings.Save(); }
+        Hint(x, y + 42f, w, "Mostra numeros discretos ao acertar inimigos. Desligado mantem o HUD limpo.");
 
         // Previa em tempo real
         float px = x + 680f, py = 206f, ps = 380f;

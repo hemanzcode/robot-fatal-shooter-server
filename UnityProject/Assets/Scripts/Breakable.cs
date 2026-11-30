@@ -144,16 +144,18 @@ public class Breakable : MonoBehaviour
     }
 
     // Tiro acertou alguma coisa: se foi uma placa, gasta a vida dela.
-    public static void Hit(Collider c, Vector3 point, Vector3 normal, float dmg)
+    public static bool Hit(Collider c, Vector3 point, Vector3 normal, float dmg, out Color dustColor)
     {
-        if (c == null) return;
+        dustColor = new Color(0.74f, 0.62f, 0.46f);
+        if (c == null) return false;
         Breakable w = c.GetComponent<Breakable>();
-        if (w == null) return;
+        if (w == null) return false;
         int k;
-        if (!w.index.TryGetValue(c, out k) || !w.alive[k]) return;
+        if (!w.index.TryGetValue(c, out k) || !w.alive[k]) return false;
         w.hp[k] -= dmg;
-        Fx.Spark(point, normal, w.dust);
+        dustColor = w.dust;
         if (w.hp[k] <= 0f) w.Break(new List<int> { k }, true);
+        return true;
     }
 
     // Explosao: arranca as placas perto do centro (mais forte no meio).

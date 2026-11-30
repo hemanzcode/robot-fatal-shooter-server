@@ -260,7 +260,7 @@ public class Bot : MonoBehaviour
             float speedP = weapon.projSpeed;
             Vector3 aimAt = target.transform.position + Vector3.up * 0.3f + target.velocity * (dist / speedP) * 0.6f;
             Vector3 dir = Combat.SpreadDir((aimAt - eye).normalized, err * 0.7f);
-            Combat.Launch(actor, eye + dir * 0.7f, dir, speedP, 0f, weapon.damage, weapon.projRadius, weapon.name, weapon.color, damageMult);
+            Combat.Launch(actor, eye + dir * 0.7f, dir, speedP, 0f, weapon.damage, weapon.projRadius, weapon.name, weapon.color, damageMult, muzzle);
         }
         else
         {
@@ -269,7 +269,7 @@ public class Bot : MonoBehaviour
             for (int i = 0; i < weapon.pellets; i++)
             {
                 bool head, killed;
-                Combat.Hitscan(actor, eye, Combat.SpreadDir(baseDir, err + weapon.spread * 0.5f), weapon, muzzle, damageMult, out head, out killed);
+                Combat.Hitscan(actor, eye, Combat.SpreadDir(baseDir, err + weapon.hipSpreadBase * 0.5f), weapon, muzzle, damageMult, out head, out killed, i);
             }
         }
         Sfx.At(weapon.sound, muzzle, 0.7f);

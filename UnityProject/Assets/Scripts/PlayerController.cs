@@ -57,7 +57,7 @@ public class PlayerController : MonoBehaviour
     Actor actor;
     public Actor actorForAbilities { get { return actor; } }
     CharacterController cc;
-    float yaw, pitch, recoilOffset;
+    float yaw, pitch, recoilPitchCur, recoilPitchTarget;
     public void SetYaw(float y) { yaw = y; }   // teleporte de teste no editor
     Vector3 hvel;
     float vy;
@@ -65,7 +65,8 @@ public class PlayerController : MonoBehaviour
     float dashUntil;
     Vector3 dashDir;
     float nextFire, equipReady, bloom;
-    float vmKick, bobPhase, stepDist;
+    float vmKickPos, vmKickPosVel, vmKickPitch, vmKickPitchVel, vmKickRoll, vmKickRollVel;
+    float bobPhase, stepDist;
     Transform vmRoot;
     ViewHands hands;
     float cantK = 1f;
@@ -87,13 +88,15 @@ public class PlayerController : MonoBehaviour
     static readonly float[] WeaponWeights = { 1.00f, 1.08f, 1.24f, 1.32f, 1.12f };
     float WeaponWeight { get { return (cur >= 0 && cur < WeaponWeights.Length) ? WeaponWeights[cur] : 1f; } }
     bool wasGrounded = true, isClimbing;
-    float prevVy, landDip, strafeTilt, recoilYawOffset, lastLandTime = -10f;
+    float prevVy, landDip, strafeTilt, recoilYawCur, recoilYawTarget, lastLandTime = -10f;
     int jumpFatigueCount;
     Vector2 swayLag;
     float lastShotTime = -10f;
     int reloadShells;
     GameObject[] vms;
     Transform[] muzzles;
+    Transform[] aimPoints;
+    WeaponSocketProfile[] weaponProfiles;
 
     public bool Overcharged { get { return Time.time < overUntil; } }
 
@@ -141,10 +144,14 @@ public class PlayerController : MonoBehaviour
         ResetLoadout();
         yaw = transform.eulerAngles.y;
         pitch = 0f;
-        recoilOffset = 0f;
+        recoilPitchCur = 0f;
+        recoilPitchTarget = 0f;
         hvel = Vector3.zero;
         vy = 0f;
         bloom = 0f;
+        vmKickPos = 0f; vmKickPosVel = 0f;
+        vmKickPitch = 0f; vmKickPitchVel = 0f;
+        vmKickRoll = 0f; vmKickRollVel = 0f;
         isSprinting = false;
         sprintFireReady = 0f;
         sprintBlockUntil = 0f;
@@ -158,7 +165,8 @@ public class PlayerController : MonoBehaviour
         prevVy = 0f;
         landDip = 0f;
         strafeTilt = 0f;
-        recoilYawOffset = 0f;
+        recoilYawCur = 0f;
+        recoilYawTarget = 0f;
         lastLandTime = -10f;
         jumpFatigueCount = 0;
         swayLag = Vector2.zero;
@@ -196,12 +204,14 @@ public class PlayerController : MonoBehaviour
         {
             // Correndo na montanha: a corrida controla a camera e o carro.
             if (vmRoot != null) vmRoot.gameObject.SetActive(false);
+            if (hands != null) hands.SetVisible(false);
             ads = false; reloading = false;
             return;
         }
         if (!actor.alive || Game.I.matchOver)
         {
             if (vmRoot != null) vmRoot.gameObject.SetActive(false);
+            if (hands != null) hands.SetVisible(false);
             ads = false;
             if (!actor.alive && Game.I.roundMode && !Game.I.matchOver) Spectate(); else EndSpectate();
             return;
@@ -210,6 +220,7 @@ public class PlayerController : MonoBehaviour
         if (actor.vehicle != null) { InVehicle(); return; }
         if (Time.time < actor.stunnedUntil) { ads = false; return; }
         if (vmRoot != null && !vmRoot.gameObject.activeSelf) vmRoot.gameObject.SetActive(true);
+        if (hands != null) hands.SetVisible(true);
         Interact();
         if (actor.vehicle != null) return;
 
@@ -335,6 +346,7 @@ public class PlayerController : MonoBehaviour
         cam.farClipPlane = 500f;
         yaw = transform.eulerAngles.y;
         if (vmRoot != null) vmRoot.gameObject.SetActive(true);
+        if (hands != null) hands.SetVisible(true);
     }
 
     void EndSpectate()
@@ -352,6 +364,7 @@ public class PlayerController : MonoBehaviour
     void InVehicle()
     {
         if (vmRoot != null && vmRoot.gameObject.activeSelf) vmRoot.gameObject.SetActive(false);
+        if (hands != null) hands.SetVisible(false);
         ads = false; reloading = false;
         Vehicle v = actor.vehicle;
         Vector2 lk = GameInput.Look * Settings.sensitivity;
@@ -416,35 +429,51 @@ public class PlayerController : MonoBehaviour
         if (Settings.invertY) lk.y = -lk.y;
         lk = AimAssist(lk);
         yaw += lk.x;
-        pitch = Mathf.Clamp(pitch - lk.y, -88f, 88f);
+        // Compensacao manual do recoil: puxar para baixo abate o offset de recoil sem "puxao duplo" ao soltar o gatilho.
+        if (lk.y < 0f && recoilPitchCur > 0f)
+        {
+            float manualDown = -lk.y;
+            float comp = Mathf.Min(recoilPitchCur, manualDown);
+            recoilPitchCur -= comp;
+            recoilPitchTarget = Mathf.Max(0f, recoilPitchTarget - comp);
+            pitch = Mathf.Clamp(pitch + (manualDown - comp), -88f, 88f);
+        }
+        else
+        {
+            pitch = Mathf.Clamp(pitch - lk.y, -88f, 88f);
+        }
         stats.look += Mathf.Abs(lk.x) + Mathf.Abs(lk.y);
-        float swayScale = ads ? 0.35f : 1f;
+        float dt = Time.deltaTime;
+        float swayScale = ads ? (cur <= 1 ? 0.18f : 0.35f) : 1f;
         Vector2 targetSway = new Vector2(Mathf.Clamp(-lk.x * 0.008f, -0.025f, 0.025f), Mathf.Clamp(-lk.y * 0.008f, -0.025f, 0.025f)) * swayScale;
-        swayLag = Vector2.Lerp(swayLag, targetSway, 1f - Mathf.Exp(-14f * Time.deltaTime));
+        swayLag = Vector2.Lerp(swayLag, targetSway, 1f - Mathf.Exp(-14f * dt));
         WeaponDef rw = Weapons.All[cur];
         bool firingActive = GameInput.Fire && Time.time - lastShotTime <= rw.interval * 1.15f;
         if (!firingActive)
         {
-            float recDecay = 1f - Mathf.Exp(-8f * Time.deltaTime);
-            recoilOffset = Mathf.Lerp(recoilOffset, 0f, recDecay);
-            recoilYawOffset = Mathf.Lerp(recoilYawOffset, 0f, recDecay);
+            float recDecay = 1f - Mathf.Exp(-rw.recoilRecoverySpeed * dt);
+            recoilPitchTarget = Mathf.Lerp(recoilPitchTarget, 0f, recDecay);
+            recoilYawTarget = Mathf.Lerp(recoilYawTarget, 0f, recDecay);
         }
+        float snapK = 1f - Mathf.Exp(-rw.recoilSnapSpeed * dt);
+        recoilPitchCur = Mathf.Lerp(recoilPitchCur, recoilPitchTarget, snapK);
+        recoilYawCur = Mathf.Lerp(recoilYawCur, recoilYawTarget, snapK);
         // Luneta: a mira balanca com a respiracao; SHIFT prende o folego por alguns segundos.
         float swayX = 0f, swayY = 0f;
         if (ads && cur == 2)
         {
             bool holding = GameInput.Sprint && breath < 4f;
-            breath = holding ? breath + Time.deltaTime : Mathf.Max(0f, breath - Time.deltaTime * 0.7f);
+            breath = holding ? breath + dt : Mathf.Max(0f, breath - dt * 0.7f);
             float amp = (holding ? 0.06f : 0.42f) * (cc.isGrounded ? 1f : 2.5f) * (actor.proneK > 0.5f ? 0.35f : 1f) + Mathf.Clamp01(new Vector3(hvel.x, 0f, hvel.z).magnitude / 4f) * 0.5f;
             swayX = Mathf.Sin(Time.time * 1.15f) * amp + Mathf.Sin(Time.time * 2.7f) * amp * 0.3f;
             swayY = Mathf.Sin(Time.time * 0.83f + 1f) * amp * 0.8f;
         }
-        else breath = Mathf.Max(0f, breath - Time.deltaTime);
-        transform.rotation = Quaternion.Euler(0f, yaw + recoilYawOffset, 0f);
+        else breath = Mathf.Max(0f, breath - dt);
+        transform.rotation = Quaternion.Euler(0f, yaw + recoilYawCur, 0f);
         Vector3 localVel = transform.InverseTransformDirection(hvel);
         float wantTilt = Mathf.Clamp(-localVel.x / SprintSpeed, -1f, 1f) * 1.6f * (ads ? 0.45f : 1f);
-        strafeTilt = Mathf.Lerp(strafeTilt, wantTilt, 1f - Mathf.Exp(-10f * Time.deltaTime));
-        cam.transform.localRotation = Quaternion.Euler(Mathf.Clamp(pitch - recoilOffset + swayY, -89f, 89f), swayX, -leanK * LeanMaxRoll + strafeTilt);
+        strafeTilt = Mathf.Lerp(strafeTilt, wantTilt, 1f - Mathf.Exp(-10f * dt));
+        cam.transform.localRotation = Quaternion.Euler(Mathf.Clamp(pitch - recoilPitchCur + swayY, -89f, 89f), swayX, -leanK * LeanMaxRoll + strafeTilt);
     }
 
     // ---------------------------- Assistencia de mira ----------------------------
@@ -959,26 +988,43 @@ public class PlayerController : MonoBehaviour
             w = Weapons.All[cur];
         }
 
-        bloom = Mathf.Max(0f, bloom - 5f * Time.deltaTime);
+        bloom = Mathf.Max(0f, bloom - w.bloomDecay * Time.deltaTime);
         if (TacticalMode)
         {
             float hsNow = new Vector3(hvel.x, 0f, hvel.z).magnitude;
             float moveFrac = Mathf.Clamp01(hsNow / SprintSpeed);
-            curSpread = (ads ? w.adsSpread : w.spread) + bloom * (ads ? 0.4f : 1f) + moveFrac * (ads ? 0.45f : 2.2f) + (isSprinting ? 2.5f : 0f) + (cc.isGrounded ? 0f : 3.2f);
-            // Sniper andando em pe perde precisao: exige parar, agachar ou deitar para disparo preciso.
-            if (cur == 2 && !actor.crouching && !actor.prone && hsNow > 0.45f) curSpread += moveFrac * (ads ? 3.8f : 5.5f);
             float proneTrans = Mathf.Abs((actor.prone ? 1f : 0f) - actor.proneK);
-            if (proneTrans > 0.08f) curSpread += 2.2f * proneTrans;   // penalidade momentanea durante drop-shot
-            if (actor.proneK > 0.5f && cc.isGrounded) curSpread *= 0.40f;   // deitado: maxima estabilidade/precisao
-            else if (actor.crouchK > 0.5f && cc.isGrounded) curSpread *= 0.65f;   // agachado: tiro mais preciso
+            if (ads)
+            {
+                // ADS: bala vai para onde a retícula aponta (sem bloom aleatório invisível), com penalidade leve só no ar/sprint/sniper andando em pé.
+                curSpread = w.adsSpreadBase + (cc.isGrounded ? 0f : w.hipSpreadAirPenalty * 0.45f) + (Time.time < sprintFireReady ? 0.6f : 0f);
+                if (cur == 2 && !actor.crouching && !actor.prone && hsNow > 0.45f) curSpread += moveFrac * 3.8f;
+                if (proneTrans > 0.08f) curSpread += 1.4f * proneTrans;
+            }
+            else
+            {
+                curSpread = w.hipSpreadBase + bloom + moveFrac * w.hipSpreadMovePenalty + (isSprinting ? 2.5f : 0f) + (cc.isGrounded ? 0f : w.hipSpreadAirPenalty);
+                // Sniper andando em pe perde precisao: exige parar, agachar ou deitar para disparo preciso.
+                if (cur == 2 && !actor.crouching && !actor.prone && hsNow > 0.45f) curSpread += moveFrac * 5.5f;
+                if (proneTrans > 0.08f) curSpread += 2.2f * proneTrans;   // penalidade momentanea durante drop-shot
+                if (actor.proneK > 0.5f && cc.isGrounded) curSpread *= 0.40f;   // deitado: maxima estabilidade/precisao
+                else if (actor.crouchK > 0.5f && cc.isGrounded) curSpread *= 0.65f;   // agachado: tiro mais preciso
+            }
         }
         else
         {
-            // DIVERSAO: dispersao classica.
+            // DIVERSAO: ADS preciso, hipfire com cone dinamico.
             float moveFrac = Mathf.Clamp01(new Vector3(hvel.x, 0f, hvel.z).magnitude / 9.5f);
-            curSpread = (ads ? w.adsSpread : w.spread) + bloom * (ads ? 0.45f : 1f) + moveFrac * (ads ? 0.3f : 1.1f) + (cc.isGrounded ? 0f : 1.6f);
-            if (actor.proneK > 0.5f && cc.isGrounded) curSpread *= 0.40f;
-            else if (actor.crouchK > 0.5f && cc.isGrounded) curSpread *= 0.7f;
+            if (ads)
+            {
+                curSpread = w.adsSpreadBase + (cc.isGrounded ? 0f : w.hipSpreadAirPenalty * 0.35f);
+            }
+            else
+            {
+                curSpread = w.hipSpreadBase + bloom + moveFrac * (w.hipSpreadMovePenalty * 0.55f) + (cc.isGrounded ? 0f : w.hipSpreadAirPenalty * 0.5f);
+                if (actor.proneK > 0.5f && cc.isGrounded) curSpread *= 0.40f;
+                else if (actor.crouchK > 0.5f && cc.isGrounded) curSpread *= 0.70f;
+            }
         }
 
         if (reloading)
@@ -1021,6 +1067,7 @@ public class PlayerController : MonoBehaviour
     void Shoot(WeaponDef w)
     {
         bool over = Overcharged;
+        bool firstShot = recoilPitchCur < 0.05f || (Time.time - lastShotTime) > w.interval * 2.2f;
         lastShotTime = Time.time;
         nextFire = Time.time + w.interval * (over ? 0.6f : 1f);
         if (!over) mag[cur]--;
@@ -1034,12 +1081,12 @@ public class PlayerController : MonoBehaviour
 
         if (w.projectile)
         {
-            Combat.Launch(actor, origin + fwd * 0.7f, Combat.SpreadDir(fwd, curSpread), w.projSpeed, 0f, w.damage, w.projRadius, w.name, w.color, 1f);
+            Combat.Launch(actor, origin + fwd * 0.7f, Combat.SpreadDir(fwd, curSpread), w.projSpeed, 0f, w.damage, w.projRadius, w.name, w.color, 1f, muzzle);
         }
         else if (cur == 2)
         {
             // Fuzil de precisao: bala com tempo de voo e queda (mire um pouco acima em tiros longos).
-            Combat.FireBullet(actor, origin + fwd * 0.3f, Combat.SpreadDir(fwd, curSpread), w, 1f);
+            Combat.FireBullet(actor, origin + fwd * 0.3f, Combat.SpreadDir(fwd, curSpread), w, 1f, muzzle, muzzles[cur]);
         }
         else
         {
@@ -1048,7 +1095,7 @@ public class PlayerController : MonoBehaviour
             for (int i = 0; i < w.pellets; i++)
             {
                 bool head, killed;
-                if (Combat.Hitscan(actor, origin, Combat.SpreadDir(fwd, curSpread), w, muzzle, 1f, out head, out killed))
+                if (Combat.Hitscan(actor, origin, Combat.SpreadDir(fwd, curSpread), w, muzzle, 1f, out head, out killed, i, muzzles[cur]))
                 {
                     anyHit = true;
                     anyHead |= head;
@@ -1060,12 +1107,18 @@ public class PlayerController : MonoBehaviour
         if (anyHit) Game.I.Hitmarker(anyHead, anyKill);
 
         float proneTrans = Mathf.Abs((actor.prone ? 1f : 0f) - actor.proneK);
-        float k = (ads ? 0.65f : 1f) * (actor.proneK > 0.5f ? 0.65f : 1f) * (1f + 0.35f * proneTrans);
-        recoilOffset += w.recoilPitch * k;
-        recoilYawOffset = Mathf.Clamp(recoilYawOffset + Random.Range(-w.recoilYaw, w.recoilYaw) * k, -6f, 6f);
-        bloom = Mathf.Min(3.5f, bloom + w.bloom);
-        vmKick = 1f;
-        Fx.Flash(muzzles[cur], w.color);
+        float postureMult = (ads ? 0.72f : 1f) * (actor.proneK > 0.5f ? 0.62f : (actor.crouchK > 0.5f ? 0.82f : 1f)) * (1f + 0.35f * proneTrans);
+        float firstMult = firstShot ? w.firstShotKickMult : 1f;
+        float kickP = Random.Range(w.recoilPitchMin, w.recoilPitchMax) * postureMult * firstMult;
+        float kickY = (w.recoilYawBias + Random.Range(-w.recoilYawJitter, w.recoilYawJitter)) * postureMult;
+        recoilPitchTarget = Mathf.Min(28f, recoilPitchTarget + kickP);
+        recoilYawTarget = Mathf.Clamp(recoilYawTarget + kickY, -8f, 8f);
+        bloom = Mathf.Min(w.bloomMax, bloom + w.bloomPerShot);
+        float adsKickScale = ads ? (cur == 0 ? 0.22f : (cur == 1 ? 0.30f : 0.45f)) : 1f;
+        vmKickPos = Mathf.Min(0.22f, vmKickPos + w.vmKickBack * adsKickScale);
+        vmKickPitch = Mathf.Min(16f, vmKickPitch + w.vmKickUp * adsKickScale);
+        vmKickRoll = Mathf.Clamp(vmKickRoll + Random.Range(-w.vmKickRoll, w.vmKickRoll) * adsKickScale, -10f, 10f);
+        Fx.Flash(muzzles[cur], w.muzzleFlashColor, w.muzzleFlashScale, w.muzzleSmokeAmount);
         if (vms != null && vms[cur] != null) WeaponArt.Casing(cur, vms[cur].transform.TransformPoint(WeaponArt.Eject[cur]), vms[cur].transform.rotation, actor != null ? actor.velocity : Vector3.zero);
         Sfx.UI(w.sound, w.sound == "rail" ? 0.55f : 1f);
     }
@@ -1113,6 +1166,8 @@ public class PlayerController : MonoBehaviour
         int n = Weapons.All.Length;
         vms = new GameObject[n];
         muzzles = new Transform[n];
+        aimPoints = new Transform[n];
+        weaponProfiles = new WeaponSocketProfile[n];
         Material dark = Art.Mat(new Color(0.03f, 0.03f, 0.035f), Color.black, 0f, default(Color), 0.75f, 0.6f);
         Material steel = Art.Mat(new Color(0.13f, 0.14f, 0.16f), Color.black, 0f, default(Color), 0.8f, 0.9f);
 
@@ -1121,21 +1176,54 @@ public class PlayerController : MonoBehaviour
             GameObject g = new GameObject("vm_" + Weapons.All[i].name);
             g.transform.SetParent(vmRoot, false);
             Transform t = g.transform;
-            WeaponArt.Weapon(i, t, Skins.Get(Skins.Equipped(i)));   // skin equipada na loja
-            Vector3 mz = WeaponArt.Muzzle[i];
-            GameObject m = new GameObject("muzzle");
-            m.transform.SetParent(t, false);
-            m.transform.localPosition = mz;
-            muzzles[i] = m.transform;
+            GameObject weaponObj = WeaponArt.Weapon(i, t, Skins.Get(Skins.Equipped(i)));   // skin equipada na loja
+            weaponProfiles[i] = WeaponArt.LoadProfile(i);
+            if (weaponProfiles[i] != null)
+            {
+                Transform modelT = weaponObj.transform.Find("Model");
+                Transform scaleT = modelT != null ? modelT : weaponObj.transform;
+                scaleT.localScale = Vector3.one * Mathf.Max(0.1f, weaponProfiles[i].weaponScale);
+            }
+
+            Transform foundMuzzle = FindChildRecursive(weaponObj.transform, ViewmodelIKSync.MuzzlePointName);
+            if (foundMuzzle != null)
+            {
+                muzzles[i] = foundMuzzle;
+            }
+            else
+            {
+                Vector3 mz = WeaponArt.Muzzle[i];
+                GameObject m = new GameObject("muzzle");
+                m.transform.SetParent(t, false);
+                m.transform.localPosition = mz;
+                muzzles[i] = m.transform;
+            }
+            aimPoints[i] = FindChildRecursive(weaponObj.transform, ViewmodelIKSync.AimPointName);
             vms[i] = g;
         }
         hands = new ViewHands(vmRoot, vms, actor != null ? actor.team : 0);
+    }
+
+    static Transform FindChildRecursive(Transform root, string targetName)
+    {
+        if (root == null) return null;
+        foreach (Transform c in root.GetComponentsInChildren<Transform>(true))
+            if (c.name == targetName) return c;
+        return null;
     }
 
     void ShowWeapon()
     {
         if (vms == null) return;
         for (int i = 0; i < vms.Length; i++) vms[i].SetActive(i == cur);
+    }
+
+    static void SpringZero(ref float x, ref float v, float omega, float dt)
+    {
+        float exp = Mathf.Exp(-omega * dt);
+        float c2 = v + omega * x;
+        x = (x + c2 * dt) * exp;
+        v = (v - omega * c2 * dt) * exp;
     }
 
     void UpdateViewmodel(WeaponDef w)
@@ -1155,14 +1243,33 @@ public class PlayerController : MonoBehaviour
         float hs = new Vector3(hvel.x, 0f, hvel.z).magnitude;
         bobPhase += hs * dt * 1.6f;
         Vector3 bob = cc.isGrounded ? new Vector3(Mathf.Cos(bobPhase) * 0.008f, Mathf.Abs(Mathf.Sin(bobPhase)) * 0.01f, 0f) * Mathf.Clamp01(hs / 6f) : Vector3.zero;
-        if (effAds) bob *= 0.2f;
+        if (effAds) bob *= (cur <= 1 ? 0.08f : 0.2f);
 
-        vmKick = Mathf.Lerp(vmKick, 0f, 1f - Mathf.Exp(-16f * dt));
+        SpringZero(ref vmKickPos, ref vmKickPosVel, 22f, dt);
+        SpringZero(ref vmKickPitch, ref vmKickPitchVel, 20f, dt);
+        SpringZero(ref vmKickRoll, ref vmKickRollVel, 18f, dt);
         sprintK = Mathf.Lerp(sprintK, (isSprinting && !effAds) ? 1f : 0f, 1f - Mathf.Exp(-14f * dt));
         Vector3 hip = new Vector3(0.28f, -0.2f, 0.15f);   // perto da camera, como em CS/Valorant
+        if (cur == 0 || cur == 1) hip += new Vector3(-0.035f, 0f, 0.08f);
+        else if (cur == 2) hip += new Vector3(-0.03f, -0.02f, 0.09f);   // SNIPER: exibe luneta, ferrolho e receptor na tela
+        // VETOR (cur == 0) e PULSO (cur == 1): alinhados ao centro da abertura do iron sight com distancia ocular intermediaria.
         // Plasma: arma mais baixa ao mirar (as bobinas luminosas tampavam a visao); mira de ponto na tela.
-        Vector3 aim = new Vector3(0f, cur == 0 ? -0.118f : (cur == 1 ? -0.07f : (cur == 4 ? -0.14f : -0.1f)), 0.16f);
-        Vector3 target = (effAds ? aim : hip) + bob + new Vector3(swayLag.x, swayLag.y - landDip * 0.55f, -0.07f * vmKick) + WeaponArt.SprintPosOffset * sprintK + WeaponArt.HighReadyPosOffset * wallReadyK;
+        Vector3 aim = cur == 0
+            ? new Vector3(0f, -0.125f, 0.135f)
+            : (cur == 1
+                ? new Vector3(0f, -0.075f, 0.15f)
+                : new Vector3(0f, cur == 4 ? -0.14f : -0.1f, 0.16f));
+        if (weaponProfiles != null && cur < weaponProfiles.Length && weaponProfiles[cur] != null)
+        {
+            hip = weaponProfiles[cur].hipOffset;
+            aim = weaponProfiles[cur].adsOffset;
+        }
+        else if (aimPoints != null && cur < aimPoints.Length && aimPoints[cur] != null && vms[cur] != null)
+        {
+            Vector3 localAim = vms[cur].transform.InverseTransformPoint(aimPoints[cur].position);
+            aim = new Vector3(-localAim.x, -localAim.y, 0.145f - localAim.z);
+        }
+        Vector3 target = (effAds ? aim : hip) + bob + new Vector3(swayLag.x, swayLag.y - landDip * 0.55f, -vmKickPos) + WeaponArt.SprintPosOffset * sprintK + WeaponArt.HighReadyPosOffset * wallReadyK;
         if (isVaulting) target += isClimbing ? new Vector3(0f, -0.36f, -0.15f) : new Vector3(0.05f, -0.22f, -0.10f);
         float lower = 0f;
         if (Time.time < equipReady) lower = (equipReady - Time.time) / 0.35f;
@@ -1176,7 +1283,11 @@ public class PlayerController : MonoBehaviour
         float dur = Mathf.Max(0.01f, reloadEnd - reloadStart);
         float rt = reloading ? Mathf.Clamp01((Time.time - reloadStart) / dur) : -1f;
         Vector3 dPos = Vector3.zero, dRot = Vector3.zero;
-        if (hands != null) hands.Update(cur, !scoped, rt, dur, Time.time - lastShotTime, reloadShells, mag[cur] <= 0, out dPos, out dRot);
+        if (hands != null)
+        {
+            hands.SetAdsBlend(1f - cantK);
+            hands.Update(cur, !scoped, rt, dur, Time.time - lastShotTime, reloadShells, mag[cur] <= 0, out dPos, out dRot);
+        }
         if (effAds && rt < 0f) dRot *= 0.3f;
 
         vmRoot.localPosition = Vector3.Lerp(vmRoot.localPosition, target + dPos, 1f - Mathf.Exp(-18f * dt));
@@ -1184,6 +1295,6 @@ public class PlayerController : MonoBehaviour
         float cant = cantK;
         Vector3 spRot = WeaponArt.SprintRotOffset * sprintK + WeaponArt.HighReadyRotOffset * wallReadyK;
         if (isVaulting) spRot += isClimbing ? new Vector3(48f, -15f, 0f) : new Vector3(28f, -18f, 12f);
-        vmRoot.localRotation = Quaternion.Euler(-4f * vmKick + 35f * lower + dRot.x + spRot.x - swayLag.y * 110f, dRot.y - 6f * cant + spRot.y + swayLag.x * 110f, dRot.z - 4f * cant + spRot.z + strafeTilt * 1.4f);
+        vmRoot.localRotation = Quaternion.Euler(-vmKickPitch + 35f * lower + dRot.x + spRot.x - swayLag.y * 110f, dRot.y - 6f * cant + spRot.y + swayLag.x * 110f, dRot.z - 4f * cant + spRot.z + strafeTilt * 1.4f + vmKickRoll);
     }
 }

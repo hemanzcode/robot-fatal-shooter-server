@@ -23,6 +23,7 @@ public class Actor : MonoBehaviour
     public Vector3 velocity;
     public bool noRespawn;
     public bool metal;             // meca: solta faisca em vez de sangue
+    public int shotSeq;            // contador de disparos por atirador (cadencia de tracers)
     public float lastBloodTime = -9f;
     public bool creature;          // dinossauro: sem tiro na cabeca, nao conta ponto ao morrer
     public Vehicle vehicle;        // veiculo que esta pilotando
@@ -146,7 +147,7 @@ public class Actor : MonoBehaviour
     {
         if (dmg <= 0f || Time.time < invulnerableUntil) return;
         lastBloodTime = Time.time;
-        if (metal) { Fx.Spark(point, -dir.normalized, new Color(1f, 0.8f, 0.4f)); return; }
+        if (metal) { Fx.ImpactMetal(point, -dir.normalized, dir); return; }
         // O proprio jogador nao ve o jato (esta dentro da camera): ganha o respingo na tela.
         if (isPlayer) return;
         Fx.Blood(point, dir, dmg, head);
@@ -203,6 +204,7 @@ public class Actor : MonoBehaviour
         {
             Game.I.damageFlash = Time.time;
             Sfx.UI("hurt", 0.5f);
+            if (head) Sfx.UI("headshot", 0.55f, 0.88f);
             if (weapon != "queda") { if (from != null) Fx.ScreenBlood(lastRemoved, from.EyePos); else Fx.ScreenBlood(lastRemoved); }
         }
         // Dano sem ponto de acerto (mordida, atropelamento, tiro vindo de um cliente): sangra no peito.

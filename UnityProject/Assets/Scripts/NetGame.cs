@@ -331,7 +331,7 @@ public class NetGame : MonoBehaviour
     {
         if (I == null || I.applying || Game.I == null) return;
         if (!I.host && shooter != Game.I.player) return;
-        Net.I.SendGame(0, "T;" + w.sound + ";" + (w.name == "PLASMA" ? 0 : 1) + ";" + V(muzzle) + ";" + V(end));
+        Net.I.SendGame(0, "T;" + I.IdOf(shooter) + ";" + w.sound + ";" + (w.name == "PLASMA" ? 0 : 1) + ";" + V(muzzle) + ";" + V(end));
     }
 
     public static void Launched(Actor owner, Vector3 pos, Vector3 dir, float speed, float gravity, float dmg, float radius, string weapon)
@@ -517,11 +517,13 @@ public class NetGame : MonoBehaviour
 
     void Trace(string[] a)
     {
-        if (a.Length < 5) return;
-        Vector3 m = PV(a[3]), e = PV(a[4]);
-        Fx.Tracer(m, e, a[2] == "1" ? new Color(1f, 0.82f, 0.45f, 0.8f) : Art.Green, 0.018f, 0.07f);
-        Combat.TryBulletFlyby(null, m, e, false);
-        Sfx.At(a[1], m, 0.7f);
+        if (a.Length < 6) return;
+        Actor shooter = ActorById(N(a[1]));
+        Vector3 m = (shooter != null && shooter.body != null && shooter.body.ok) ? shooter.body.Muzzle : PV(a[4]);
+        Vector3 e = PV(a[5]);
+        Fx.Tracer(m, e, a[3] == "1" ? new Color(1f, 0.82f, 0.45f, 0.8f) : Art.Green, 0.018f, 0.07f);
+        Combat.TryBulletFlyby(shooter, m, e, false);
+        Sfx.At(a[2], m, 0.7f);
     }
 
     void Launch(string[] a, bool real)

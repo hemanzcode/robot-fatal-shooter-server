@@ -1,22 +1,26 @@
 # Roteiro de Implementação — Fatal Shooter (Prompts Organizados por Prioridade e Compatibilidade)
 
-Este arquivo organiza os 4 prompts gerados na ordem ideal de execução, respeitando:
+Este arquivo organiza os 6 prompts na ordem ideal de execução, respeitando:
 1. **Ordem estrita de prioridade do Documento Mestre (PDF):** Prioridade 1 (3Cs & Gunplay) antes de polimento visual/físico secundário.
-2. **Dependências técnicas e prevenção de conflitos entre scripts:** evita retrabalho em `PlayerController.cs`, `Combat.cs`, `WeaponArt.cs` e `Fx.cs`.
+2. **Dependências técnicas e prevenção de conflitos entre scripts:** evita retrabalho em `PlayerController.cs`, `Combat.cs`, `Actor.cs` e `Fx.cs`.
 
 ---
 
-## Ordem de Execução Recomendada
+## Ordem de Execução e Paralelismo Recomendado
 
-| Ordem | Tarefa | Arquivos Principais | Por que nesta ordem? |
+| Ordem | Tarefa | Arquivos Principais | Compatibilidade em Paralelo |
 | :--- | :--- | :--- | :--- |
-| **1º** | **Recoil, Precisão (CoD/War Dogs), Muzzle Flash & Fumaça** | `Combat.cs`, `PlayerController.cs`, `Fx.cs` | É **Prioridade 1** do GDD (Gunplay). Prepara `WeaponDef` e `Fx.Flash` antes da troca de modelos 3D. |
-| **2º** | **Exibição de Dano (`DamagePopups`) Discreta e Opcional** | `Settings.cs`, `Menus.cs`, `DamagePopups.cs` | Mudança isolada (zero conflito). Limpa a mira central imediatamente para testar o novo gunplay. |
-| **3º** | **Modelos 3D e Texturas PBR Realistas (Mãos e Armas)** | `ViewHands.cs`, `WeaponArt.cs`, `SkinSurface.shader`, `AssetImport.cs`, Blender/Assets | Atualiza os viewmodels, UVs, texturas e pontos `Muzzle`/`Eject`/`Support`, conectando direto no kick e VFX já prontos do passo 1. |
-| **4º** | **Física de Ragdoll Mobile-First na Morte** | `RagdollBody.cs`, `Actor.cs`, `AgentBody.cs`, `PlayerController.cs` | Toca em `PlayerController.cs` (câmera de morte) e `Actor.cs`/`Combat.cs` (direção do impacto) depois que o gunplay já estiver estabilizado. |
+| **1º** | **Recoil, Precisão (CoD/War Dogs), Muzzle Flash & Fumaça** | `Combat.cs`, `PlayerController.cs`, `Fx.cs` | Pode rodar com **2º + 3º** *(não rodar junto com 4º, 5º nem 6º)* |
+| **2º** | **Exibição de Dano (`DamagePopups`) Discreta e Opcional** | `Settings.cs`, `Menus.cs`, `DamagePopups.cs` | **Totalmente isolado** (pode rodar junto com qualquer outro) |
+| **3º** | **Modelos 3D e Texturas PBR Realistas (Mãos e Armas)** | `ViewHands.cs`, `WeaponArt.cs`, `SkinSurface.shader`, `AssetImport.cs` | Pode rodar com **1º + 2º** ou **2º + 5º** *(ou **2º + 4º**)* |
+| **4º** | **Física de Ragdoll Mobile-First na Morte** | `RagdollBody.cs`, `Actor.cs`, `AgentBody.cs`, `PlayerController.cs` | Rodar após **1º** *(não rodar junto com 1º, 5º nem 6º)* |
+| **5º** | **Balística Visual: Tracers e Impactos Mobile-First** | `Fx.cs`, `Combat.cs`, `Bullet.cs`, `Actor.cs`, `NetGame.cs` | Pode rodar com **2º + 3º** *(não rodar junto com 1º, 4º nem 6º)* |
+| **6º** | **Correção de Traçantes: Ancoragem no Cano & Origem em Bots/Remotos** | `Fx.cs`, `PlayerController.cs`, `Combat.cs`, `Bullet.cs`, `AgentBody.cs`, `Bot.cs`, `NetGame.cs` | Rodar após **1º** e **5º** *(conflita com 1º, 4º e 5º)* |
 
 > [!TIP]
-> Execute **um prompt por vez**, valide no Unity (compilação + cena `GreyboxCombatTest` ou `RobotFatalShooter`) e faça commit antes de passar para o próximo.
+> Se quiser paralelizar em rodadas:
+> - **Opção A (foco em Gunplay primeiro):** Rodada 1: **1º + 2º + 3º** → Rodada 2: **4º** → Rodada 3: **5º**.
+> - **Opção B (se for rodar Balística agora):** Rodada 1: **2º + 3º + 5º** → Rodada 2: **1º** → Rodada 3: **4º**.
 
 ---
 
@@ -262,4 +266,123 @@ Substituir a animação atual de morte (rotação rígida de `-86°` do modelo i
   1. O ragdoll herda a pose e velocidade do momento da morte e reage na direção do tiro sem esticar ossos nem atravessar o chão.
   2. Cadáveres não bloqueiam tiros nem o movimento de jogadores vivos.
   3. O respawn em 3–4s ocorre sem bugs visuais e a câmera do jogador local retorna perfeitamente para 1ª pessoa.
+```
+
+
+---
+
+## 5º Prompt — Balística Visual: Tracers e Impactos de Bala Mobile-First (Versão Completa e Otimizada)
+
+> **Prioridade:** 5 (ou Rodada 1 junto com **2º + 3º** caso o 1º não esteja rodando em paralelo)  
+> **Compatibilidade:** Edita `Fx.cs`, `Combat.cs`, `Bullet.cs`, `Actor.cs` e `NetGame.cs`. **Zero conflito com 2º e 3º**, mas **conflita com 1º e 4º**.
+
+```markdown
+Atue como Engenheiro de Gunplay, Balística Visual e VFX Mobile-First em Unity URP no repositório `robot-fatal-shooter-server` (`UnityProject/`).
+
+## Contexto e Pré-requisitos
+Considere as diretrizes já estabelecidas no projeto:
+- **Mobile-First (60 FPS em celulares intermediários):** zero `Instantiate`/`Destroy` por disparo ou por impacto em rajadas; use pools fixos, `shadowCastingMode = Off`, `receiveShadows = false` e respeite `Fx.Scale` / `Settings.gfx`.
+- **Batching no URP:** evite `MaterialPropertyBlock` em massa (que quebra o *SRP Batcher* no URP); prefira **poucos `sharedMaterial` compartilhados** (1 aditivo para tracers/faíscas e 1 alpha-blended para poeira/sangue/decals) variando cor e opacidade por vértice/`ParticleSystem`/`SpriteRenderer.color`.
+- **Alinhamento visual Call of Duty / Warzone:** realismo tático e legibilidade em combate, sem visual exagerado de "laser/neon" nas armas balísticas.
+
+## Estado Atual no Código
+- `Fx.cs`:
+  - `Fx.Tracer()` cria um `new GameObject("tracer")` + `LineRenderer` + `Destroy(g, life)` a cada tiro (e a cada frame em `Bullet.cs`), desenhando uma linha estática do cano ao destino.
+  - `Fx.Spark()` chama `Fx.Blob()`, instanciando uma `PrimitiveType.Sphere` brilhante colorida com `w.color` (deixando esferas neon nas paredes).
+  - `Fx.Blood()` instancia um `new ParticleSystem` + `Destroy` a cada acerto (`Spray()`) e cria `GameObject` novos para `BloodDecal`.
+- `Bullet.cs`:
+  - Usa `Physics.RaycastAll(...)` a cada frame (gerando alocação de GC) e chama `Fx.Tracer(...)` todo frame durante o voo.
+- `Combat.cs` (`Hitscan`, `BulletHit`), `NetGame.cs` (`Tracer`) e `Actor.cs` (`Bleed`) acionam esses efeitos sem diferenciação visual por categoria de arma ou tipo de superfície.
+
+## Objetivo da Tarefa
+Reformular completamente o **Traçado da Bala (Bullet Tracers)** e os **Impactos de Bala (Concreto/Paredes, Madeira/`Breakable`, Veículos/Metal e Corpos)** com pools fixos e visual realista estilo **Call of Duty / Warzone**.
+
+---
+
+## Requisitos de Implementação
+
+### 1. Traçado da Bala por Categoria (Pooled, Sem `LineRenderer` Descartável)
+Substitua `Fx.Tracer()` descartável por um sistema em **pool fixo** (ex.: 24–32 slots) de **streaks balísticos animados** (quads orientados pela velocidade + câmera ou `Mesh` leve com textura procedural suave de núcleo branco-quente e cauda âmbar/dourada, material aditivo URP):
+- **Deslocamento realista:** o segmento luminoso curto viaja do `muzzle` até o ponto de impacto em alta velocidade (sem cruzar o mapa instantaneamente como linha sólida nem desaparecer antes de sair do cano).
+- **Diferenciação por categoria (`WeaponDef` / `Combat.Hitscan` / `Bullet.cs` / `Bot.cs` / `NetGame.Tracer`):**
+  - **Fuzil Automático (`VETOR` e metralhadoras):** cadência estilo CoD/Warzone — traçado sutil em todos os tiros com tracer mais nítido/brilhante a cada **3º tiro** da rajada, com **contador por atirador** (`PlayerController`/`Bot`/`Actor`) para bots não interferirem na cadência do jogador.
+  - **Escopeta (`PULSO`):** exibe **3–4 streaks curtos e mais espessos** por disparo (em vez de poluir a tela com 9 linhas iguais).
+  - **Sniper (`SNIPER` em `Bullet.cs`):** rastro fino de alta velocidade acompanhando o projétil + **vapor trail** translúcido sutil e curto (em pool, sem criar `LineRenderer` por frame). Troque `Physics.RaycastAll` em `Bullet.cs` por `Physics.RaycastNonAlloc` com buffer estático reutilizável (zero GC).
+  - **Plasma / Especiais (`PLASMA`, `BAZUCA`):** mantenha identidade própria distinta (pulso de energia/fumaça de foguete), preservando o visual militar realista para as armas balísticas.
+
+### 2. Impactos de Bala por Superfície (Pooled, Sem Esferas Neon)
+Substitua `Fx.Spark()` (esfera `Blob`) e `Fx.Blood()` (`Instantiate`/`Destroy` de `ParticleSystem`) por pools fixos leves com classificação rápida de superfície em `Combat.BulletHit`:
+- **Concreto / Alvenaria (padrão de parede/chão):** pequeno puff de poeira cinza/bege + 2–3 micro-fragmentos escuros + decal sutil de marca de tiro em pool circular.
+- **Madeira / Cobertura Destrutível (`Breakable`):** lascas finas + poeira marrom-clara sem faísca metálica brilhante.
+- **Metal / Veículos / Meca (`Vehicle`, `Actor.metal`):** faíscas curtas direcionais (tons quentes laranja/amarelo, quicando na direção da normal) + leve fumaça cinza.
+- **Corpo Humano (`Actor` não-metal em `Bleed`):** spray curto e direcional de sangue em pool (sem exageros arcade, respeitando `Fx.Scale`) + decal discreto em pool circular abaixo/atrás do impacto quando próximo a piso/parede.
+- **Prevenção de Z-Fighting em Decals:** limite a **16–20 decals ativos simultâneos** em pool circular (reciclando o mais antigo) e aplique offset de `h.normal * 0.015f` para não piscar no mobile.
+
+## Validação
+- Compile no Unity e confirme ausência de erros/warnings.
+- Teste em cena (`GreyboxCombatTest` ou `RobotFatalShooter`) disparando Fuzil, Escopeta e Sniper contra paredes, objetos `Breakable`, veículos e bots:
+  1. Nenhum tracer ou impacto cria/destrói `GameObject` durante rajadas contínuas (verifique no Profiler/Hierarchy que os pools são reutilizados com zero alocação contínua).
+  2. As esferas neon desapareceram e cada superfície reage visualmente (poeira, lascas, faíscas metálicas, sangue) sem Z-fighting nos decals.
+  3. O desempenho mantém 60 FPS estáveis com `Fx.Scale` reduzindo partículas normalmente no perfil móvel.
+```
+
+
+---
+
+## 6º Prompt — Correção dos Traçantes: Ancoragem no Cano em Movimento e Origem em Bots/Remotos
+
+> **Prioridade:** Pós-5º Prompt (Correção de Balística Visual / Polimento 3Cs)  
+> **Compatibilidade:** Edita `Fx.cs`, `PlayerController.cs`, `Combat.cs`, `Bullet.cs`, `AgentBody.cs`, `Bot.cs` e `NetGame.cs`. **Não rodar em paralelo com 1º, 4º ou 5º** (pode rodar sozinho ou junto com 2º).
+
+```markdown
+Atue como Engenheiro de Gunplay, Balística Visual e Rede em Unity URP Mobile-First no repositório `robot-fatal-shooter-server` (`UnityProject/`).
+
+## Objetivo
+Corrigir dois problemas nos traçantes (bullet tracers) das armas disparadas, mantendo o orçamento **Mobile-First (60 FPS, zero GC por tiro)**:
+1. **Desconexão do traçante no viewmodel em movimento (Jogador Local):** evitar que o traçante pareça "solto" no ar quando a arma se move (recuo, sway, strafe ou giro de câmera).
+2. **Traçantes de outros jogadores, bots, Sniper e projéteis saindo dos olhos:** fazer com que todos os rastros visuais saiam da **ponta do cano da arma 3D** (`muzzles[cur]` no jogador local; `AgentBody.Muzzle` em bots e jogadores remotos) em vez da posição dos olhos/câmera.
+
+## Diagnóstico Atual no Código
+- `UnityProject/Assets/Scripts/PlayerController.cs`:
+  - `Shoot()` captura `Vector3 muzzle = muzzles[cur].position` **antes** do recuo/kick visual (`vmKickPos`, `vmKickPitch`, `vmKickRoll`) e da movimentação do viewmodel em `LateUpdate()`.
+  - `Combat.FireBullet(...)` (Sniper) e `Combat.Launch(...)` (projéteis) são chamados a partir de `origin + fwd * 0.3f` / `0.7f` (olhos/câmera), fazendo o rastro visual nascer nos olhos.
+- `UnityProject/Assets/Scripts/Fx.cs`:
+  - `TracerSlot` armazena apenas `Vector3 start, end` congelados no espaço do mundo, e `TickBallisticPools()` não anima um segmento curto viajando em alta velocidade nem acompanha o `Transform muzzleRef` nos instantes iniciais de saída do cano.
+- `UnityProject/Assets/Scripts/AgentBody.cs`:
+  - `AgentBody.Muzzle` (linha 428) usa fixamente `WeaponArt.Muzzle[0]` mesmo quando outra arma foi equipada via `SetWeapon(idx)`.
+- `UnityProject/Assets/Scripts/Bot.cs`:
+  - `Combat.Launch(...)` usa `eye + dir * 0.7f` em vez de `muzzle`.
+- `UnityProject/Assets/Scripts/NetGame.cs`:
+  - `NetGame.Tracer(...)` envia `"T;sound;kind;V(muzzle);V(end)"` sem o ID do atirador (`shooterId`). Como o cliente local envia o `muzzle` da sua própria câmera em 1ª pessoa, os outros jogadores veem o traçante saindo da altura dos olhos do avatar em 3ª pessoa em vez da arma dele.
+
+## Requisitos de Implementação
+
+### 1. Traçante Animado com Ancoragem Inicial no Cano (`Fx.cs` + `Combat.cs` + `PlayerController.cs`)
+- Atualize `TracerSlot` e `Fx.BulletTracer` / `Fx.Tracer` para aceitar um `Transform muzzleRef = null` opcional (mantendo sobrecarga compatível com os chamadores existentes).
+- **Animação de streak balístico realista (sem linha estática congelada):**
+  - Em `TickBallisticPools(float dt)`, em vez de deixar uma linha parada de `start` até `end` até expirar, anime a ponta dianteira (`head`) viajando em alta velocidade de `start` até `end` e a ponta traseira (`tail`) saindo logo atrás, formando um segmento luminoso curto e dinâmico.
+  - **Ancoragem inicial:** durante a pequena janela inicial enquanto a ponta traseira ainda está saindo do cano (ex.: primeiros `0.015s–0.025s` ou `k < 0.25f`, se `muzzleRef != null && muzzleRef.gameObject.activeInHierarchy`), atualize a origem (`start`) para `muzzleRef.position` — depois disso, o traçante já se descolou do cano e segue reto até `end` sem entortar no ar se o jogador girar a câmera.
+- Em `PlayerController.Shoot()`: passe `muzzles[cur]` como `muzzleRef` (ou recalcule a posição do `muzzle` após aplicar o kick inicial) para hitscan, Sniper e projéteis.
+
+### 2. Sniper (`Bullet.cs` / `Combat.FireBullet`) e Projéteis (`Combat.Launch`)
+- **Manter precisão zero-paralaxe:** o raycast/trajetória física de `Combat.FireBullet` e `Combat.Hitscan` continua usando `origin` (câmera/olhos) e `fwd` para que a bala acerte exatamente onde a retícula aponta.
+- **Origem visual no cano 3D:** passe também o `muzzle` (ou `Transform muzzleRef`) para `Combat.FireBullet` / `Bullet.cs` e `Combat.Launch`, de modo que o `SniperTrail` (vapor trail) e o rastro do projétil nasçam visualmente na ponta do cano (`muzzle`) e convirjam suavemente para o ponto/linha de tiro calculado pela câmera.
+
+### 3. Origem Correta na Arma de Bots e Jogadores Remotos (`AgentBody.cs`, `Bot.cs`, `NetGame.cs`)
+- **`AgentBody.cs`:**
+  - Armazene o índice da arma equipada (`int weaponIndex`) em `Setup()` e `SetWeapon(int idx)`.
+  - Atualize `AgentBody.Muzzle` para retornar `gun.transform.TransformPoint(WeaponArt.Muzzle[weaponIndex])` (com fallback seguro se `gun == null`).
+- **`Bot.cs`:**
+  - Garanta que `Combat.Launch` também use `muzzle` (cano da arma do bot) para a origem visual do projétil/rastro quando `actor.body != null && actor.body.ok`.
+  - Passe o `Transform` da arma/muzzle se disponível ou `actor.body.Muzzle` atualizado no `Hitscan`.
+- **`NetGame.cs`:**
+  - Inclua o ID do atirador (`shooterId`) na mensagem `"T;..."` enviada em `NetGame.Tracer(Actor shooter, WeaponDef w, Vector3 muzzle, Vector3 end)`.
+  - No receptor (`NetGame.cs` linha ~519), resolva `Actor shooter = ActorById(...)`: se `shooter != null && shooter.body != null && shooter.body.ok`, use `shooter.body.Muzzle` como ponto inicial do `Fx.Tracer(...)` (usando `V(muzzle)` apenas como fallback caso o corpo não exista).
+
+## Validação
+- Compile no Unity (`Logs/compile.txt` / Console) com zero erros e zero warnings.
+- Teste em Play Mode (`GreyboxCombatTest` e `RobotFatalShooter`):
+  1. **Jogador Local (Fuzil, Escopeta, Sniper):** atirar andando lateralmente (*strafe*), girando a câmera e em rajada com recuo; o traçante deve nascer colado na ponta do cano sem desconectar, viajar em segmento curto até o alvo e não entortar no ar ao virar a câmera.
+  2. **Sniper:** o tiro acerta exatamente o centro da mira (zero paralaxe), mas o rastro de vapor nasce na ponta do cano do rifle.
+  3. **Bots e Jogadores Remotos:** observar bots/outros jogadores atirando de lado; todos os traçantes e projéteis devem sair diretamente da arma em 3ª pessoa deles, nunca da cabeça/olhos.
 ```
