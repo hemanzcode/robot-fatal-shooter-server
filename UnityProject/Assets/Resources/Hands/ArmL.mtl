@@ -1,0 +1,4 @@
+newmtl glove
+Kd 0.08 0.08 0.08
+newmtl sleeve
+Kd 0.34 0.35 0.28
