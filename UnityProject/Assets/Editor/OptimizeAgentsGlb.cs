@@ -158,6 +158,9 @@ public static class OptimizeAgentsGlb
 
                 string propLower = prop.ToLowerInvariant();
                 bool isNormal = propLower.Contains("normal") || propLower.Contains("bump");
+                // Sem normal map nos agentes: depois da importacao para WebGL o normal map deixava
+                // manchas azul/pretas no rosto (parecia um buraco na cabeca). O agente fica bem sem ele.
+                if (isNormal) { copy.SetTexture(prop, null); continue; }
                 bool isSrgb = !isNormal && (propLower.Contains("basecolor") || propLower.Contains("albedo") || propLower.Contains("maintex") || propLower.Contains("emissive"));
 
                 if (!exportedTex.TryGetValue(t2d, out string texPath))
