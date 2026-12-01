@@ -5,7 +5,7 @@ using System.Collections.Generic;
 // creditos, pausa e fim de partida.
 public class Menus : MonoBehaviour
 {
-    public enum Page { None, Main, Setup, Options, Controls, Credits, Pause, End, Agents, Login, Online, Hud, Shop }
+    public enum Page { None, Main, Setup, Options, Controls, Credits, Pause, End, Agents, Login, Online, Hud, Shop, CampaignSoon }
     string fEmail = "", fUser = "", fPass = "", fCode = "", fFriend = "";
     bool friendsTab; int friendScroll; string removeAsk = "";
     public Page page = Page.None;
@@ -178,7 +178,7 @@ public class Menus : MonoBehaviour
             // Escuro a esquerda (leitura dos botoes) sumindo para a direita, onde fica o agente.
             float pw = page == Page.Agents ? 700f : 760f;
             if (page == Page.Main) pw = TouchPad.On ? Mathf.Min(1150f, vw * 0.52f) + 120f : 620f;
-            if (page == Page.Online) pw = vw;   // tela Online usa a largura toda
+            if (page == Page.Online || page == Page.CampaignSoon) pw = vw;   // telas que usam a largura toda
             UI.Fill(new Rect(0f, 0f, pw, vh), UI.A(UI.Bg, 0.93f));
             UI.GradientH(new Rect(pw, 0f, 520f, vh), UI.A(UI.Bg, 0.93f), UI.A(UI.Bg, 0f));
             if (!inGame) UI.GradientUp(new Rect(0f, vh - 300f, vw, 300f), UI.A(UI.Bg, 0.85f));
@@ -198,6 +198,7 @@ public class Menus : MonoBehaviour
             case Page.Login: DrawLogin(x); break;
             case Page.Online: DrawOnline(x); break;
             case Page.Shop: DrawShop(x, vw, vh); break;
+            case Page.CampaignSoon: DrawCampaignSoon(vw, vh); break;
         }
     }
 
@@ -271,7 +272,15 @@ public class Menus : MonoBehaviour
         if (n.loggedIn) { n.Connect(); Goto(Page.Online, Page.Main); } else Goto(Page.Login, Page.Main);
     }
 
+    // Campanha (doc. secao 10): por enquanto o botao abre a tela "em desenvolvimento".
+    // A campanha antiga (Campaign.cs, missao do Mercado) continua no projeto para o futuro: StartCampaignOld.
     void StartCampaignBtn()
+    {
+        campaignSoonT = Time.unscaledTime;
+        Goto(Page.CampaignSoon, Page.Main);
+    }
+
+    void StartCampaignOld()
     {
         Net cn = Net.Ensure();
         if (cn.loggedIn && !cn.connected) cn.Connect();
@@ -387,6 +396,8 @@ public class Menus : MonoBehaviour
     string shopSel = "";
     string shopConfirm = null;
     Vector2 shopScroll;
+    // Rolagem da lista da loja por arrasto (dedo no celular, mouse no PC) com inercia.
+    bool shopPress, shopDragged; Vector2 shopPressPos; float shopVel, shopLastDragT;
     string shopMsg = ""; float shopMsgUntil;
 
     static string Num(int n)
@@ -527,6 +538,52 @@ public class Menus : MonoBehaviour
         float listY = 322f, listH = vh - listY - 110f, ch = 60f;
         Rect view = new Rect(x, listY, 620f, listH);
         Rect content = new Rect(0f, 0f, 600f, (all.Length + 1) * (ch + 6f));
+        float maxScroll = Mathf.Max(0f, content.height - listH);
+        // Arrastar a lista para rolar. Toque curto (sem arrastar) escolhe a skin, ao soltar.
+        // O GUI.ScrollView sozinho so rola pela barrinha ou pela roda do mouse: no celular quase nao rolava.
+        {
+            Event se = Event.current;
+            Rect rows = new Rect(view.x, view.y, 600f, view.height);   // sem a faixa da barra de rolagem (PC)
+            if (se.type == EventType.MouseDown && se.button == 0 && rows.Contains(se.mousePosition))
+            {
+                shopPress = true; shopDragged = false; shopPressPos = se.mousePosition; shopVel = 0f; se.Use();
+            }
+            else if (se.type == EventType.MouseDrag && shopPress)
+            {
+                if (!shopDragged && Mathf.Abs(se.mousePosition.y - shopPressPos.y) > 14f) shopDragged = true;
+                if (shopDragged)
+                {
+                    shopScroll.y = Mathf.Clamp(shopScroll.y - se.delta.y, 0f, maxScroll);
+                    float dt = Mathf.Max(0.008f, Time.unscaledTime - shopLastDragT);
+                    shopVel = Mathf.Lerp(shopVel, -se.delta.y / dt, 0.35f);
+                    shopLastDragT = Time.unscaledTime;
+                }
+                se.Use();
+            }
+            else if (se.type == EventType.MouseUp && shopPress)
+            {
+                shopPress = false;
+                if (!shopDragged && rows.Contains(se.mousePosition))
+                {
+                    int idx = Mathf.FloorToInt((se.mousePosition.y - view.y + shopScroll.y) / (ch + 6f)) - 1;
+                    float inRow = (se.mousePosition.y - view.y + shopScroll.y) - (idx + 1) * (ch + 6f);
+                    if (idx >= -1 && idx < all.Length && inRow <= ch)
+                    {
+                        shopSel = idx < 0 ? "" : all[idx].id; shopConfirm = null; Sfx.UI("hit", 0.35f, 1.1f);
+                    }
+                    shopVel = 0f;
+                }
+                else if (Time.unscaledTime - shopLastDragT > 0.12f) shopVel = 0f;   // segurou parado antes de soltar
+                se.Use();
+            }
+            else if (se.type == EventType.Repaint && !shopPress && Mathf.Abs(shopVel) > 5f)
+            {
+                // Inercia: continua rolando e desacelera.
+                shopScroll.y = Mathf.Clamp(shopScroll.y + shopVel * Time.unscaledDeltaTime, 0f, maxScroll);
+                shopVel *= Mathf.Exp(-4f * Time.unscaledDeltaTime);
+                if (shopScroll.y <= 0f || shopScroll.y >= maxScroll) shopVel = 0f;
+            }
+        }
         shopScroll = GUI.BeginScrollView(view, shopScroll, content, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
         for (int i = -1; i < all.Length; i++)
         {
@@ -547,12 +604,10 @@ public class Menus : MonoBehaviour
             Game.Text(80f, cy + 30f, 330f, 24f, s != null ? Skins.RarityName(s.raridade) + (s.tipo == "textura" ? "  -  textura" : "") : "MODELO ORIGINAL", 13, new Color(rc.r, rc.g, rc.b, 0.9f), TextAnchor.MiddleLeft);
             string state = eq ? "EQUIPADA" : own ? "SUA" : Num(s.preco) + " SHOTS";
             Game.Text(400f, cy, 186f, ch, state, eq ? 17 : 18, eq ? Accent : own ? new Color(0.5f, 1f, 0.6f) : Color.white, TextAnchor.MiddleRight);
-            if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && hover && view.Contains(Event.current.mousePosition + new Vector2(view.x, view.y) - shopScroll))
-            {
-                shopSel = id; shopConfirm = null; Event.current.Use(); Sfx.UI("hit", 0.35f, 1.1f);
-            }
         }
         GUI.EndScrollView();
+        // Sombra embaixo da lista quando ainda ha itens para rolar.
+        if (shopScroll.y < maxScroll - 1f) UI.GradientUp(new Rect(x, listY + listH - 40f, 600f, 40f), UI.A(UI.Bg, 0.9f));
         if (Button(x, vh - 90f, 300f, 58f, "VOLTAR")) { page = Page.Main; shopConfirm = null; }
 
         // ---- Vitrine 3D a direita (fundo escuro: a cidade nao aparece atras) ----
@@ -903,6 +958,71 @@ public class Menus : MonoBehaviour
             Game.Text(x + 280f, y + i * rh, 340f, rh - 4f, rows[i, 1], 16, Color.white, TextAnchor.MiddleLeft);
         }
         if (Button(x, y + rows.GetLength(0) * rh + 14f, 520f, 54f, "VOLTAR")) Back();
+    }
+
+    float campaignSoonT;
+
+    // Tela "MODO CAMPANHA - EM DESENVOLVIMENTO": centralizada, com moldura de cantos (estilo militar)
+    // e uma animacao discreta de "preparacao" (barras que pulsam), sem barra de progresso nem porcentagem.
+    void DrawCampaignSoon(float vw, float vh)
+    {
+        bool phone = TouchPad.On;
+        float k = phone ? 1.45f : 1f;
+        float t = Time.unscaledTime - campaignSoonT;
+        float cx = vw / 2f, cy = vh / 2f - 30f;
+        float fade = Mathf.Clamp01(t * 2.5f);
+
+        // Fundo: escurece tudo e uma faixa horizontal mais clara no centro.
+        UI.Fill(new Rect(0f, 0f, vw, vh), UI.A(UI.Bg, 0.6f));
+
+        // Moldura de cantos.
+        float fw = Mathf.Min(vw - 120f, 1180f * k), fh = 560f * k;
+        Rect fr = new Rect(cx - fw / 2f, cy - fh / 2f, fw, fh);
+        UI.Fill(fr, UI.A(UI.Panel, 0.55f * fade));
+        Color cc = UI.A(UI.LineHi, fade);
+        float L = 46f * k, T = 3f;
+        UI.Fill(new Rect(fr.x, fr.y, L, T), cc); UI.Fill(new Rect(fr.x, fr.y, T, L), cc);
+        UI.Fill(new Rect(fr.xMax - L, fr.y, L, T), cc); UI.Fill(new Rect(fr.xMax - T, fr.y, T, L), cc);
+        UI.Fill(new Rect(fr.x, fr.yMax - T, L, T), cc); UI.Fill(new Rect(fr.x, fr.yMax - L, T, L), cc);
+        UI.Fill(new Rect(fr.xMax - L, fr.yMax - T, L, T), cc); UI.Fill(new Rect(fr.xMax - T, fr.yMax - L, T, L), cc);
+
+        // Rotulos taticos pequenos nos cantos.
+        UI.Label(new Rect(fr.x + 24f, fr.y + 18f, 500f, 24f * k), "FATAL SHOOTER  //  OPERAÇÕES", UI.Body, Mathf.RoundToInt(14f * k), UI.A(UI.Dim, fade), TextAnchor.MiddleLeft);
+        UI.Label(new Rect(fr.xMax - 524f, fr.y + 18f, 500f, 24f * k), "ACESSO RESTRITO", UI.Body, Mathf.RoundToInt(14f * k), UI.A(UI.Dim, fade), TextAnchor.MiddleRight);
+
+        // Textos.
+        float y = fr.y + 70f * k;
+        UI.Label(new Rect(cx - 600f, y, 1200f, 34f * k), "MODO CAMPANHA", UI.HeadBold, Mathf.RoundToInt(28f * k), UI.A(UI.Cyan, fade), TextAnchor.MiddleCenter);
+        y += 44f * k;
+        UI.Label(new Rect(cx - 900f, y, 1800f, 96f * k), "EM DESENVOLVIMENTO", UI.HeadBold, Mathf.RoundToInt(86f * k), UI.A(UI.Text, fade), TextAnchor.MiddleCenter);
+        y += 104f * k;
+        UI.Fill(new Rect(cx - 30f, y, 60f, 3f), UI.A(UI.Yellow, fade));
+        y += 26f * k;
+        UI.Label(new Rect(cx - 800f, y, 1600f, 36f * k), "Estamos preparando uma nova experiência para você.", UI.Body, Mathf.RoundToInt(24f * k), UI.A(UI.Text2, fade), TextAnchor.MiddleCenter);
+
+        // Animacao discreta: 9 barras verticais que acendem em onda (nao parece progresso).
+        y += 72f * k;
+        int n = 9;
+        float bw = 8f * k, gap = 10f * k, total = n * bw + (n - 1) * gap;
+        for (int i = 0; i < n; i++)
+        {
+            float ph = Mathf.Sin(t * 3.2f - i * 0.55f) * 0.5f + 0.5f;
+            float bh = (10f + 26f * ph) * k;
+            float bx = cx - total / 2f + i * (bw + gap);
+            UI.Fill(new Rect(bx, y + (36f * k - bh) / 2f, bw, bh), UI.A(UI.Cyan, (0.18f + 0.55f * ph) * fade));
+        }
+        y += 64f * k;
+        float blink = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(t * 1.6f));
+        UI.Label(new Rect(cx - 600f, y, 1200f, 32f * k), "AGUARDE.  EM BREVE.", UI.HeadBold, Mathf.RoundToInt(26f * k), UI.A(UI.Yellow, blink * fade), TextAnchor.MiddleCenter);
+
+        // Voltar.
+        float bwid = 380f * k, bhgt = 64f * k;
+        if (UI.Button(new Rect(cx - bwid / 2f, fr.yMax + 30f * k, bwid, bhgt), "VOLTAR AO MENU", UI.Kind.Normal, Mathf.RoundToInt(26f * k), true, null, null, TextAnchor.MiddleCenter)
+            || (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape))
+        {
+            if (Event.current.type == EventType.KeyDown) Event.current.Use();
+            page = Page.Main;
+        }
     }
 
     void DrawCredits(float x)
