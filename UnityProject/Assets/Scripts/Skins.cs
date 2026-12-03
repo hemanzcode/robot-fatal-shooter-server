@@ -219,18 +219,36 @@ public static class Skins
         m.SetColor("_Color", s.paleta != null && s.paleta.Length > 0 ? Hex(s.paleta[0]) : Color.gray);
         m.SetFloat("_UseMaps", 0f);
         mats[key] = m;
-        Loader().StartCoroutine(LoadMaps(s.id, Models[w], m));
+        if (Projected(w))
+        {
+            m.SetFloat("_TriPlanar", 1f);
+            Loader().StartCoroutine(LoadMaps(s.id, "Tile", m, true));
+        }
+        else Loader().StartCoroutine(LoadMaps(s.id, Models[w], m, false));
         return m;
     }
 
-    static IEnumerator LoadMaps(string id, string model, Material m)
+    // Dez/2026: o Rifle novo (e um pouco a Plasma) tem um UV que usa ~2% da textura, entao a skin
+    // aparecia enorme e borrada. Nessas armas a estampa da skin (Tile_*.jpg, 576x352, espelhada)
+    // e projetada sobre a arma no tamanho das outras, sem depender do UV.
+    public static bool Projected(int w) { return w == 0 || w == 4; }
+
+    // Tamanho de uma repeticao da estampa, em fracao do comprimento da arma.
+    public const float TileFrac = 0.45f, TileAspect = 352f / 576f;
+
+    static IEnumerator LoadMaps(string id, string model, Material m, bool tile)
     {
         string root = Application.streamingAssetsPath + "/Skins/" + id + "/" + model + "_";
         if (!root.Contains("://")) root = "file://" + root;
         Texture2D a = null, n = null, mk = null;
         yield return Fetch(root + "a.jpg", false, t => a = t);
-        yield return Fetch(root + "n.jpg", true, t => n = t);
+        if (!tile) yield return Fetch(root + "n.jpg", true, t => n = t);
         yield return Fetch(root + "m.jpg", true, t => mk = t);
+        if (tile)
+        {
+            if (a != null) a.wrapMode = TextureWrapMode.Repeat;
+            if (mk != null) mk.wrapMode = TextureWrapMode.Repeat;
+        }
         if (m == null || a == null) yield break;
         m.SetTexture("_BaseMap", a);
         if (n != null) m.SetTexture("_NormalMap", n);

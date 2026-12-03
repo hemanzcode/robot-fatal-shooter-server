@@ -94,7 +94,41 @@ public static class WeaponArt
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         }
         foreach (Collider c in g.GetComponentsInChildren<Collider>()) Object.Destroy(c);
+        if (skin != null && skin.tipo == "textura" && Skins.Projected(weapon)) SetTileSize(g);
         return g;
+    }
+
+    // Estampa projetada (Skins.Projected): tamanho em metros proporcional ao comprimento desta arma.
+    static void SetTileSize(GameObject g)
+    {
+        Bounds b = new Bounds();
+        bool any = false;
+        foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+        {
+            Mesh mesh = null;
+            MeshFilter mf = r.GetComponent<MeshFilter>();
+            if (mf != null) mesh = mf.sharedMesh;
+            SkinnedMeshRenderer smr = r as SkinnedMeshRenderer;
+            if (smr != null) mesh = smr.sharedMesh;
+            if (mesh == null) continue;
+            Bounds mb = mesh.bounds;
+            for (int k = 0; k < 8; k++)
+            {
+                Vector3 c = mb.center + Vector3.Scale(mb.extents, new Vector3((k & 1) == 0 ? -1 : 1, (k & 2) == 0 ? -1 : 1, (k & 4) == 0 ? -1 : 1));
+                Vector3 p = g.transform.InverseTransformPoint(r.transform.TransformPoint(c));
+                if (!any) { b = new Bounds(p, Vector3.zero); any = true; } else b.Encapsulate(p);
+            }
+        }
+        if (!any) return;
+        float len = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) * Mathf.Abs(g.transform.lossyScale.x);
+        float u = Mathf.Max(0.01f, len * Skins.TileFrac);
+        MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+        foreach (Renderer r in g.GetComponentsInChildren<Renderer>(true))
+        {
+            r.GetPropertyBlock(mpb);
+            mpb.SetVector("_TriSize", new Vector4(u, u * Skins.TileAspect, 0f, 0f));
+            r.SetPropertyBlock(mpb);
+        }
     }
 
     public static GameObject Weapon(int index, Transform parent) { return Weapon(index, parent, null); }
@@ -122,6 +156,7 @@ public static class WeaponArt
                 g.transform.localRotation = Quaternion.identity;
                 g.transform.localScale = Vector3.one;
                 ApplySkinMaterials(g, Names[index], Weapons.All[index].color, skin, index);
+                if (skin != null && skin.tipo == "textura" && Skins.Projected(index)) SetTileSize(g);
                 return g;
             }
         }

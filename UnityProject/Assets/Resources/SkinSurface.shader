@@ -14,6 +14,8 @@ Shader "NeonArena/SkinSurface"
         _EmissionColor ("Emission", Color) = (0,0,0,1)
         _EmisBoost ("Brilho do mapa emissivo", Float) = 2.2
         _TeamColor ("Team Patch Color", Color) = (0,0,0,0)
+        _TriPlanar ("Estampa projetada (sem UV)", Float) = 0
+        _TriSize ("Tamanho da estampa (m, u/v)", Vector) = (0.3,0.2,0,0)
     }
     SubShader
     {
@@ -31,6 +33,8 @@ Shader "NeonArena/SkinSurface"
             float _Smoothness;
             float _Metallic;
             float _EmisBoost;
+            float _TriPlanar;
+            float4 _TriSize;
         CBUFFER_END
 
         TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
@@ -72,6 +76,8 @@ Shader "NeonArena/SkinSurface"
                 float fogFactor : TEXCOORD2;
                 float4 tangentWS : TEXCOORD3;
                 float2 uv : TEXCOORD4;
+                float3 posOS : TEXCOORD5;
+                float3 nrmOS : TEXCOORD6;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -88,6 +94,11 @@ Shader "NeonArena/SkinSurface"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
                 o.uv = v.uv;
+                // Posicao no espaco do objeto, mas em metros (com a escala do objeto): a estampa
+                // projetada fica do mesmo tamanho na arma da mao e na do boneco.
+                float3 sc = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21), length(unity_ObjectToWorld._m02_m12_m22));
+                o.posOS = v.positionOS.xyz * sc;
+                o.nrmOS = v.normalOS;
                 return o;
             }
 
@@ -98,15 +109,35 @@ Shader "NeonArena/SkinSurface"
                 float3 pw = i.positionWS;
                 float3 N = normalize(i.normalWS);
                 if (!front) N = -N;
-                half3 base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                half4 mr = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
+                half3 base;
+                half4 mr;
+                bool tri = _TriPlanar > 0.5;
+                if (tri)
+                {
+                    // Estampa projetada pelos 3 eixos do objeto (modelos com UV ruim, ex.: Rifle novo).
+                    float3 w = pow(abs(normalize(i.nrmOS)), 4.0);
+                    w /= (w.x + w.y + w.z + 1e-5);
+                    float2 ts = max(_TriSize.xy, 1e-3);
+                    float2 ux = i.posOS.zy / ts, uy = i.posOS.zx / ts, uz = i.posOS.xy / ts;
+                    base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, ux).rgb * w.x
+                         + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uy).rgb * w.y
+                         + SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uz).rgb * w.z;
+                    mr = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, ux) * w.x
+                       + SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, uy) * w.y
+                       + SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, uz) * w.z;
+                }
+                else
+                {
+                    base = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
+                    mr = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, i.uv);
+                }
                 half3 albedo = _Color.rgb * base;
                 albedo = lerp(albedo, _TeamColor.rgb * base, mr.a * _TeamColor.a * _UseMaps);
                 half metallic = lerp(_Metallic, mr.r, _UseMaps);
                 half smoothness = lerp(_Smoothness, 1.0 - max(mr.g, 0.04), _UseMaps);
                 half3 emission = _EmissionColor.rgb + albedo * mr.b * _EmisBoost * _UseMaps;
                 float3 normalWS = N;
-                if (_UseMaps > 0.5)
+                if (_UseMaps > 0.5 && !tri)
                 {
                     half3 nt = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, i.uv).rgb * 2.0 - 1.0;
                     float3 T = normalize(i.tangentWS.xyz - N * dot(N, i.tangentWS.xyz));
