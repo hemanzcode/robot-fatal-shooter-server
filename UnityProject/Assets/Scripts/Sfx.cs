@@ -143,6 +143,14 @@ public static class Sfx
                     float f = 95f - 30f * t + 12f * Mathf.Sin(TAU * 9f * t);
                     return (Saw(f, t) * 0.5f + Saw(f * 1.51f, t) * 0.3f + lp * 1.6f) * env * (0.75f + 0.25f * Mathf.Sin(TAU * 27f * t));
                 });
+            // Plasma: o som original do jogo (zumbido que desce), sem as gravacoes do "rail".
+            case "plasma":
+                return Make(id, 0.7f, t =>
+                {
+                    float s = Sweep(t, 2200f, 180f, 0.7f);
+                    float sq = s > 0f ? 0.5f : -0.5f;
+                    return (s * 0.5f + sq * 0.25f) * Mathf.Exp(-t * 6f) + Noise() * Mathf.Exp(-t * 50f) * 0.5f;
+                });
             case "rail":
                 return Make(id, 0.7f, t =>
                 {
@@ -538,7 +546,7 @@ public static class Sfx
         for (int i = 0; i < RecordedKeys.Length; i++) Recorded(RecordedKeys[i]);
         for (int i = 0; i < FarKeys.Length; i++) Recorded(FarKeys[i] + "_far");
         Get("rifle"); Get("smg"); Get("shotgun"); Get("sniper"); Get("pistol");
-        Get("rail"); Get("rocket"); Get("explosion");
+        Get("rail"); Get("plasma"); Get("rocket"); Get("explosion");
         Get("flyby"); Get("flyby_near"); Get("hit"); Get("headshot"); Get("flesh"); Get("reload"); Get("empty");
     }
 
@@ -549,7 +557,7 @@ public static class Sfx
     {
         EnsurePool();
         bool gun = id == "rifle" || id == "smg" || id == "shotgun" || id == "sniper" || id == "pistol"
-                || id == "rocket" || id == "explosion" || id == "rail";
+                || id == "rocket" || id == "explosion" || id == "rail" || id == "plasma";
         float minP = (id == "flyby" || id == "flyby_near") ? 0.94f : 0.95f;
         float maxP = (id == "flyby" || id == "flyby_near") ? 1.06f : 1.05f;
         float finalPitch = pitch * Random.Range(minP, maxP);

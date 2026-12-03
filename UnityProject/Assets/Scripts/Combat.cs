@@ -88,12 +88,12 @@ public static class Weapons
                         vmKickBack = 0.15f, vmKickUp = 6.5f, vmKickRoll = 2.0f,
                         muzzleFlashScale = 1.6f, muzzleSmokeAmount = 1.8f, muzzleFlashColor = new Color(1f, 0.60f, 0.22f),
                         projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
-        new WeaponDef { name = "PLASMA", sound = "rail", damage = 80f, headMult = 1.5f, chestMult = 1.15f, interval = 0.25f, chargeTime = 1.5f, magSize = 5, reserve = 15, reloadTime = 2.2f,
+        new WeaponDef { name = "PLASMA", sound = "plasma", damage = 35f, headMult = 1.5f, chestMult = 1.15f, interval = 0.15f, magSize = 40, reserve = 160, reloadTime = 2.2f,
                         hipSpreadBase = 0.7f, hipSpreadMovePenalty = 1.4f, hipSpreadAirPenalty = 2.0f, bloomPerShot = 0.08f, bloomMax = 1.6f, bloomDecay = 6.5f, adsSpreadBase = 0f,
                         recoilPitchMin = 0.40f, recoilPitchMax = 0.56f, recoilYawBias = 0.05f, recoilYawJitter = 0.22f, firstShotKickMult = 1.2f, recoilRecoverySpeed = 10f, recoilSnapSpeed = 30f,
                         vmKickBack = 0.05f, vmKickUp = 2.6f, vmKickRoll = 1.4f,
                         muzzleFlashScale = 0.95f, muzzleSmokeAmount = 0.35f, muzzleFlashColor = Art.Green,
-                        auto = false, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Green }
+                        auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0f, dropoffStart = 9999f, dropoffEnd = 10000f, minDamageMult = 1f, color = Art.Green }
     };
 
     // TATICO: TTK curto, queda de dano com a distancia e atraso para atirar depois de correr.
@@ -123,12 +123,12 @@ public static class Weapons
                         vmKickBack = 0.15f, vmKickUp = 6.5f, vmKickRoll = 2.0f,
                         muzzleFlashScale = 1.6f, muzzleSmokeAmount = 1.8f, muzzleFlashColor = new Color(1f, 0.60f, 0.22f),
                         projectile = true, projSpeed = 48f, projRadius = 6.5f, zoomFov = 72f, sprintToFire = 0.45f, dropoffStart = 30f, dropoffEnd = 80f, minDamageMult = 1f, color = new Color(1f, 0.6f, 0.2f) },
-        new WeaponDef { name = "PLASMA", sound = "rail", damage = 85f, headMult = 2f, chestMult = 1.15f, interval = 0.25f, chargeTime = 1.5f, magSize = 5, reserve = 15, reloadTime = 2.2f,
+        new WeaponDef { name = "PLASMA", sound = "plasma", damage = 30f, headMult = 2f, chestMult = 1.15f, interval = 0.135f, magSize = 40, reserve = 160, reloadTime = 2.2f,
                         hipSpreadBase = 0.7f, hipSpreadMovePenalty = 1.5f, hipSpreadAirPenalty = 2.2f, bloomPerShot = 0.08f, bloomMax = 1.6f, bloomDecay = 6.5f, adsSpreadBase = 0f,
                         recoilPitchMin = 0.42f, recoilPitchMax = 0.58f, recoilYawBias = 0.05f, recoilYawJitter = 0.25f, firstShotKickMult = 1.25f, recoilRecoverySpeed = 9.5f, recoilSnapSpeed = 30f,
                         vmKickBack = 0.05f, vmKickUp = 2.8f, vmKickRoll = 1.5f,
                         muzzleFlashScale = 0.95f, muzzleSmokeAmount = 0.35f, muzzleFlashColor = Art.Green,
-                        auto = false, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0.40f, dropoffStart = 20f, dropoffEnd = 45f, minDamageMult = 0.6f, color = Art.Green }
+                        auto = true, projectile = true, projSpeed = 75f, projRadius = 1.8f, zoomFov = 65f, sprintToFire = 0.40f, dropoffStart = 20f, dropoffEnd = 45f, minDamageMult = 0.6f, color = Art.Green }
     };
 }
 
