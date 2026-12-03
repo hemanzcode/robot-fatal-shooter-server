@@ -178,9 +178,12 @@ public static class Skins
 
     public static string ModelPath(int w, SkinDef s)
     {
-        string m = Models[Mathf.Clamp(w, 0, Models.Length - 1)];
-        if (s == null || s.tipo != "textura" || string.IsNullOrEmpty(s.uv)) return m;
-        return "UV_" + s.uv + "/" + m;
+        w = Mathf.Clamp(w, 0, Models.Length - 1);
+        string m = Models[w];
+        // Dez/2026: o Felipe refez as 41 skins no UV dos modelos novos do Joao (Rifle, Shotgun, Rail, Plasma).
+        // So a bazuca continua no modelo antigo, e as texturas dela foram pintadas no UV_A/Launcher.
+        if (s == null || s.tipo != "textura") return m;
+        return w == 3 ? "UV_A/" + m : m;
     }
 
     static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
