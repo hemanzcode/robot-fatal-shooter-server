@@ -228,10 +228,11 @@ public static class Skins
         return m;
     }
 
-    // Dez/2026: o Rifle novo (e um pouco a Plasma) tem um UV que usa ~2% da textura, entao a skin
-    // aparecia enorme e borrada. Nessas armas a estampa da skin (Tile_*.jpg, 576x352, espelhada)
-    // e projetada sobre a arma no tamanho das outras, sem depender do UV.
-    public static bool Projected(int w) { return w == 0 || w == 4; }
+    // Dez/2026: a Plasma nova tem um UV que usa pouco da textura, entao a skin aparecia grande e
+    // borrada. Nela a estampa da skin (Tile_*.jpg, 576x352, espelhada) e projetada sobre a arma no
+    // tamanho das outras, sem depender do UV. O Vetor (Rifle) usa as texturas 2048 que o Felipe
+    // refez no UV do modelo novo (07/12/2026), entao voltou ao mapeamento normal.
+    public static bool Projected(int w) { return w == 4; }
 
     // Tamanho de uma repeticao da estampa, em fracao do comprimento da arma.
     public const float TileFrac = 0.45f, TileAspect = 352f / 576f;
