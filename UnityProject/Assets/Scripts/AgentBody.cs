@@ -854,29 +854,25 @@ public class AgentBody : MonoBehaviour
         Vector3 lowFwd = Vector3.Slerp(-upAxis, Vector3.ProjectOnPlane(aimFwd, upAxis).normalized, 0.45f).normalized;
         aimFwd = Vector3.Slerp(lowFwd, aimFwd, raiseK).normalized;
         float kk = Mathf.Max(k, 0.85f * (1f - raiseK));
-        for (int pass = 0; pass < 2; pass++)
+        // Nas animacoes de rifle do Mixamo o cano aponta para a frente do corpo (o corpo ja olha para a
+        // mira). Falta so inclinar o tronco para cima/baixo e corrigir um resto de giro, em 3 ossos.
+        Vector3 bodyFwd = Vector3.ProjectOnPlane(transform.forward, upAxis).normalized;
+        Quaternion q = Quaternion.FromToRotation(bodyFwd, aimFwd);
+        float ang; Vector3 axis; q.ToAngleAxis(out ang, out axis);
+        if (ang > 180f) ang -= 360f;
+        ang = Mathf.Clamp(ang, -75f, 75f) * kk;
+        if (Mathf.Abs(ang) > 0.05f)
         {
-            Vector3 barrel = handL.position - handR.position;
-            if (barrel.sqrMagnitude < 0.0004f) break;
-            Quaternion q = Quaternion.FromToRotation(barrel.normalized, aimFwd);
-            float ang; Vector3 axis; q.ToAngleAxis(out ang, out axis);
-            if (ang > 180f) ang -= 360f;
-            ang = Mathf.Clamp(ang, -80f, 80f) * kk;
-            if (Mathf.Abs(ang) < 0.05f) break;
-            if (pass == 0)
-            {
-                Quaternion third = Quaternion.AngleAxis(ang / 3f, axis);
-                if (spine != null) spine.rotation = third * spine.rotation;
-                if (spine1 != null) spine1.rotation = third * spine1.rotation;
-                if (spine2 != null) spine2.rotation = third * spine2.rotation;
-            }
-            else if (spine2 != null) spine2.rotation = Quaternion.AngleAxis(ang, axis) * spine2.rotation;
+            Quaternion third = Quaternion.AngleAxis(ang / 3f, axis);
+            if (spine != null) spine.rotation = third * spine.rotation;
+            if (spine1 != null) spine1.rotation = third * spine1.rotation;
+            if (spine2 != null) spine2.rotation = third * spine2.rotation;
         }
         float pitch = Mathf.Asin(Mathf.Clamp(Vector3.Dot(aimFwd, upAxis), -1f, 1f)) * Mathf.Rad2Deg;
         if (head != null) head.rotation = Quaternion.AngleAxis(-pitch * 0.3f, aimRight) * head.rotation;
 
-        Vector3 bar = handL.position - handR.position;
-        Vector3 gunFwd = bar.sqrMagnitude > 0.0004f ? Vector3.Slerp(bar.normalized, aimFwd, kk).normalized : aimFwd;
+        // Arma na direcao da mira (em sprint, entre a frente do corpo e a mira).
+        Vector3 gunFwd = Vector3.Slerp(Vector3.Slerp(bodyFwd, -upAxis, 0.35f).normalized, aimFwd, Mathf.Max(kk, 0.25f)).normalized;
         Vector3 gunUp = Vector3.ProjectOnPlane(upAxis, gunFwd);
         if (gunUp.sqrMagnitude < 0.0001f) gunUp = aimUp;
         Quaternion rot = Quaternion.LookRotation(gunFwd, gunUp.normalized);
