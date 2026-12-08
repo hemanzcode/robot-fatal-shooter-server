@@ -202,7 +202,21 @@ public class Game : MonoBehaviour
             rim.transform.localPosition = new Vector3(-1.2f, 1.6f, -0.9f);
         }
         Transform h = menuAgent.transform.parent;
-        menuAgent.aimDir = h.TransformDirection(new Vector3(-0.25f, -0.12f, 1f));
+        // Na tela de Agentes o agente pega a arma e aponta para pontos diferentes; no resto, sem arma.
+        bool armed = menus.page == Menus.Page.Agents;
+        menuAgent.menuShowcase = true;
+        menuAgent.unarmed = !armed;
+        Vector3 aim = new Vector3(-0.25f, -0.12f, 1f);
+        if (armed)
+        {
+            // Alvos em volta (esquerda, frente, direita, baixo), trocando a cada ~2,6 s depois de erguer a arma.
+            Vector3[] spots = { new Vector3(-0.55f, 0.02f, 1f), new Vector3(-0.1f, 0.12f, 1f), new Vector3(0.35f, -0.02f, 1f), new Vector3(-0.3f, -0.22f, 1f) };
+            float tt = Time.unscaledTime / 2.6f;
+            int a0 = Mathf.FloorToInt(tt) % spots.Length, a1 = (a0 + 1) % spots.Length;
+            float fr = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((tt - Mathf.Floor(tt)) * 3f));
+            aim = Vector3.Slerp(spots[a0].normalized, spots[a1].normalized, fr);
+        }
+        menuAgent.aimDir = h.TransformDirection(aim);
         menuAgent.speed = 0f;
     }
 

@@ -78,6 +78,13 @@ public class AgentBody : MonoBehaviour
     static readonly float[] TierSpeed = { 1.7f, 3.9f, 5.9f, 1.4f };   // m/s em que cada faixa encaixa o passo
     static readonly string[] Deaths8 = { "death from the front", "death from the back", "death from right", "death from front headshot", "death from back headshot", "death crouching headshot front" };
     bool mocap8;
+    // Tela de Agentes: ao ganhar a arma, o agente puxa o rifle (clipe "grab rifle", se existir) e
+    // ergue para mirar; sem o clipe, ergue a arma da posicao baixa.
+    public bool menuShowcase;
+    bool wasUnarmed = true;
+    float showT = -1f, raiseK = 1f;
+    int iGrab8 = -1;
+    const float GrabPick = 0.42f;   // fracao do clipe em que a mao chega na arma
     AnimationClipPlayable[] p8;
     float[] w8, len8;
     int[,] loco8 = new int[4, 8];
@@ -115,6 +122,7 @@ public class AgentBody : MonoBehaviour
         iIdle8 = add("idle aiming"); iCrouchIdle8 = add("idle crouching aiming");
         for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) loco8[t, d] = add(Tier8[t] + " " + Dir8[d]);
         iJumpUp8 = add("jump up"); iJumpLoop8 = add("jump loop");
+        iGrab8 = add("grab rifle");
         int firstDeath = list.Count;
         foreach (string n in Deaths8) add(n);
         deathStart8 = firstDeath; deathCount8 = list.Count - firstDeath;
@@ -136,6 +144,7 @@ public class AgentBody : MonoBehaviour
         // Faixas de locomocao: o tempo e controlado a mao (fase comum), para todas as direcoes pisarem juntas.
         for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) if (loco8[t, d] >= 0) p8[loco8[t, d]].SetSpeed(0.0);
         p8[iIdle8].SetTime(Random.value * len8[iIdle8]);
+        if (iGrab8 >= 0) p8[iGrab8].SetSpeed(0.0);
         AnimationPlayableOutput o = AnimationPlayableOutput.Create(graph, "out", anim);
         o.SetSourcePlayable(mixer);
         graph.Play();
@@ -152,6 +161,27 @@ public class AgentBody : MonoBehaviour
         if (dead >= 0f && iDeath8 >= 0)
         {
             w8[iDeath8] = 1f;
+            for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
+            return;
+        }
+        if (showT >= 0f)
+        {
+            showT += dt;
+            if (iGrab8 >= 0)
+            {
+                float gl = len8[iGrab8];
+                p8[iGrab8].SetTime(Mathf.Min(showT, gl));
+                float fo = Mathf.Clamp01((showT - (gl - 0.3f)) / 0.3f);
+                w8[iGrab8] = 1f - fo; w8[iIdle8] = fo;
+                raiseK = fo;
+                if (showT > gl) showT = -1f;
+            }
+            else
+            {
+                raiseK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((showT - 0.35f) / 0.6f));
+                w8[iIdle8] = 1f;
+                if (raiseK >= 1f) showT = -1f;
+            }
             for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
             return;
         }
@@ -355,9 +385,17 @@ public class AgentBody : MonoBehaviour
             if (!bones.TryGetValue(mapping[i, 0], out bone)) continue;
             human.Add(new HumanBone { boneName = bone.name, humanName = mapping[i, 1], limit = new HumanLimit { useDefaultValues = true } });
         }
+        // O humanoide da Unity precisa da pose T como referencia. Os GLBs vem em pose A (bracos para baixo),
+        // e as animacoes chegavam com os bracos girados para dentro ("bracos fechados"). Coloca o modelo em
+        // pose T so para montar o avatar e depois devolve a pose original.
+        Transform[] all = root.GetComponentsInChildren<Transform>(true);
+        Quaternion[] keep = new Quaternion[all.Length];
+        for (int i = 0; i < all.Length; i++) keep[i] = all[i].localRotation;
+        ForceTPose(bones);
         List<SkeletonBone> skeleton = new List<SkeletonBone>();
-        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+        foreach (Transform t in all)
             skeleton.Add(new SkeletonBone { name = t.name, position = t.localPosition, rotation = t.localRotation, scale = t.localScale });
+        for (int i = 0; i < all.Length; i++) all[i].localRotation = keep[i];
         Avatar avatar = AvatarBuilder.BuildHumanAvatar(root.gameObject, new HumanDescription
         {
             human = human.ToArray(), skeleton = skeleton.ToArray(),
@@ -367,6 +405,31 @@ public class AgentBody : MonoBehaviour
         avatar.name = root.name + "-Humanoid";
         return avatar;
     }
+    static void ForceTPose(Dictionary<string, Transform> b)
+    {
+        Transform hips, head, la, ra, lf, rf, lh, rh, lul, rul, ll, rl, lfoot, rfoot;
+        if (!b.TryGetValue("Hips", out hips) || !b.TryGetValue("Head", out head) || !b.TryGetValue("LeftArm", out la) || !b.TryGetValue("RightArm", out ra)
+            || !b.TryGetValue("LeftForeArm", out lf) || !b.TryGetValue("RightForeArm", out rf) || !b.TryGetValue("LeftHand", out lh) || !b.TryGetValue("RightHand", out rh)) return;
+        Vector3 up = (head.position - hips.position).normalized;
+        Vector3 right = Vector3.ProjectOnPlane(ra.position - la.position, up).normalized;
+        Point(la, lf.position, -right); Point(lf, lh.position, -right);
+        Point(ra, rf.position, right); Point(rf, rh.position, right);
+        Transform lm, rm;
+        if (b.TryGetValue("LeftHandMiddle1", out lm)) Point(lh, lm.position, -right);
+        if (b.TryGetValue("RightHandMiddle1", out rm)) Point(rh, rm.position, right);
+        // Pernas retas para baixo.
+        if (b.TryGetValue("LeftUpLeg", out lul) && b.TryGetValue("LeftLeg", out ll) && b.TryGetValue("LeftFoot", out lfoot)) { Point(lul, ll.position, -up); Point(ll, lfoot.position, -up); }
+        if (b.TryGetValue("RightUpLeg", out rul) && b.TryGetValue("RightLeg", out rl) && b.TryGetValue("RightFoot", out rfoot)) { Point(rul, rl.position, -up); Point(rl, rfoot.position, -up); }
+    }
+
+    // Gira o osso para que o filho (em "child") fique na direcao "dir".
+    static void Point(Transform bone, Vector3 child, Vector3 dir)
+    {
+        Vector3 cur = child - bone.position;
+        if (cur.sqrMagnitude < 1e-8f) return;
+        bone.rotation = Quaternion.FromToRotation(cur.normalized, dir) * bone.rotation;
+    }
+
     // Os GLBs novos compartilham o mesmo rig. Desativamos qualquer clip embutido
     // e animamos os ossos sobre a pose de bind, sem misturar o retarget dos FBXs antigos.
     void SetupProceduralRig()
@@ -729,6 +792,17 @@ public class AgentBody : MonoBehaviour
         Vector3 right = aimRot * Vector3.right, up = aimRot * Vector3.up;
         fwd = aimRot * Vector3.forward;
 
+        if (mocap8 && menuShowcase && !unarmed && wasUnarmed)
+        {
+            showT = 0f; raiseK = 0f;
+            if (iGrab8 >= 0) p8[iGrab8].SetTime(0.0);
+        }
+        wasUnarmed = unarmed;
+        if (mocap8 && !unarmed)
+        {
+            if (showT >= 0f && iGrab8 >= 0 && raiseK <= 0.001f) { GrabPose(upAxis, fwd); return; }
+            ArmedMocap(upAxis, fwd, right, up); return;
+        }
         breath += Time.deltaTime;
         float sway = Mathf.Sin(breath * 1.7f) * 0.8f;
         Quaternion twist = Quaternion.AngleAxis(-yaw / 3f, upAxis) * Quaternion.AngleAxis((pitch * 0.6f + sway) / 3f, right);
@@ -765,6 +839,79 @@ public class AgentBody : MonoBehaviour
         Solve(armL, foreL, handL, gripL, armL.position - right * 0.35f - up * 0.7f);
         Orient(handR, midR, idxR, pinR, fwd * 0.75f - right * 0.35f - up * 0.2f, up * 0.9f + fwd * 0.3f);
         Orient(handL, midL, idxL, pinL, right * 0.8f + fwd * 0.25f + up * 0.25f, fwd);
+    }
+
+    // Pose armada com mocap: os bracos seguem a animacao (que ja segura um rifle), a arma vai na mao
+    // direita, e o tronco gira para o cano (linha mao direita -> mao esquerda) apontar para a mira.
+    // So a mao esquerda e ajustada por IK ate a guarda da arma, mantendo o cotovelo da animacao.
+    void ArmedMocap(Vector3 upAxis, Vector3 aimFwd, Vector3 aimRight, Vector3 aimUp)
+    {
+        if (!gun.activeSelf && dead < 0f) gun.SetActive(true);
+        float s = scale > 0.01f ? def.height / 1.8f : 1f;
+        // Correndo em sprint a arma fica mais baixa, como na animacao; parado/andando, mira cheia.
+        float k = (1f - Mathf.Clamp01((speed - 5.0f) / 1.0f) * 0.75f) * raiseK;
+        // Arma baixa (pronta, cano para o chao a frente) ate ser erguida.
+        Vector3 lowFwd = Vector3.Slerp(-upAxis, Vector3.ProjectOnPlane(aimFwd, upAxis).normalized, 0.45f).normalized;
+        aimFwd = Vector3.Slerp(lowFwd, aimFwd, raiseK).normalized;
+        float kk = Mathf.Max(k, 0.85f * (1f - raiseK));
+        for (int pass = 0; pass < 2; pass++)
+        {
+            Vector3 barrel = handL.position - handR.position;
+            if (barrel.sqrMagnitude < 0.0004f) break;
+            Quaternion q = Quaternion.FromToRotation(barrel.normalized, aimFwd);
+            float ang; Vector3 axis; q.ToAngleAxis(out ang, out axis);
+            if (ang > 180f) ang -= 360f;
+            ang = Mathf.Clamp(ang, -80f, 80f) * kk;
+            if (Mathf.Abs(ang) < 0.05f) break;
+            if (pass == 0)
+            {
+                Quaternion third = Quaternion.AngleAxis(ang / 3f, axis);
+                if (spine != null) spine.rotation = third * spine.rotation;
+                if (spine1 != null) spine1.rotation = third * spine1.rotation;
+                if (spine2 != null) spine2.rotation = third * spine2.rotation;
+            }
+            else if (spine2 != null) spine2.rotation = Quaternion.AngleAxis(ang, axis) * spine2.rotation;
+        }
+        float pitch = Mathf.Asin(Mathf.Clamp(Vector3.Dot(aimFwd, upAxis), -1f, 1f)) * Mathf.Rad2Deg;
+        if (head != null) head.rotation = Quaternion.AngleAxis(-pitch * 0.3f, aimRight) * head.rotation;
+
+        Vector3 bar = handL.position - handR.position;
+        Vector3 gunFwd = bar.sqrMagnitude > 0.0004f ? Vector3.Slerp(bar.normalized, aimFwd, kk).normalized : aimFwd;
+        Vector3 gunUp = Vector3.ProjectOnPlane(upAxis, gunFwd);
+        if (gunUp.sqrMagnitude < 0.0001f) gunUp = aimUp;
+        Quaternion rot = Quaternion.LookRotation(gunFwd, gunUp.normalized);
+        Vector3 r = rot * Vector3.right, u = rot * Vector3.up, f = gunFwd;
+        // Palma da mao direita (o osso da mao fica no pulso).
+        Vector3 palm = midR != null ? Vector3.Lerp(handR.position, midR.position, 0.55f) : handR.position;
+        Vector3 g = palm - (u * -0.02f + f * -0.04f + r * 0.03f) * s;
+        gun.transform.SetPositionAndRotation(g, rot);
+        gun.transform.localScale = Vector3.one * 1.05f * s;
+
+        Vector3 gripL = g + (u * 0.02f + f * 0.24f + r * -0.08f) * s;
+        Solve(armL, foreL, handL, gripL, foreL.position - upAxis * 0.06f);
+        Orient(handL, midL, idxL, pinL, r * 0.8f + f * 0.25f + u * 0.25f, f);
+    }
+
+    // Durante o clipe de puxar o rifle: bracos 100% da animacao; a arma aparece na mao direita quando a
+    // mao chega nas costas e acompanha a mao (cano na direcao da mao esquerda quando as duas seguram).
+    Vector3 grabFwd;
+    void GrabPose(Vector3 upAxis, Vector3 aimFwd)
+    {
+        float s = scale > 0.01f ? def.height / 1.8f : 1f;
+        float t = iGrab8 >= 0 ? showT / len8[iGrab8] : 1f;
+        bool show = t >= GrabPick;
+        if (gun.activeSelf != show) gun.SetActive(show);
+        if (!show) { grabFwd = -upAxis; return; }
+        Vector3 bar = handL.position - handR.position;
+        Vector3 want = bar.magnitude < 0.55f ? bar.normalized : Vector3.Slerp(-upAxis, transform.forward, 0.3f).normalized;
+        grabFwd = Vector3.Slerp(grabFwd.sqrMagnitude > 0.5f ? grabFwd : want, want, 1f - Mathf.Exp(-14f * Time.deltaTime)).normalized;
+        Vector3 gunUp = Vector3.ProjectOnPlane(upAxis, grabFwd);
+        if (gunUp.sqrMagnitude < 0.0001f) gunUp = transform.forward;
+        Quaternion rot = Quaternion.LookRotation(grabFwd, gunUp.normalized);
+        Vector3 r = rot * Vector3.right, u = rot * Vector3.up, f = grabFwd;
+        Vector3 palm = midR != null ? Vector3.Lerp(handR.position, midR.position, 0.55f) : handR.position;
+        gun.transform.SetPositionAndRotation(palm - (u * -0.02f + f * -0.04f + r * 0.03f) * s, rot);
+        gun.transform.localScale = Vector3.one * 1.05f * s;
     }
 
     // IK de dois ossos: dobra o cotovelo na direcao de "hint" e leva a mao ate o alvo.
