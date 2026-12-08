@@ -859,6 +859,18 @@ public class AgentBody : MonoBehaviour
                 fistK = Mathf.MoveTowards(fistK, walking ? 0f : 1f, Time.deltaTime / 0.35f);
                 armW = Mathf.SmoothStep(0f, 1f, fistK);
             }
+            // A animacao de parado e uma postura de tiro (corpo de lado): ao parar, gira o modelo para a
+            // linha dos ombros ficar de frente (o Update reseta a rotacao a cada quadro, entao nao acumula).
+            if (mocap8 && armW > 0.001f)
+            {
+                Vector3 sh = Vector3.ProjectOnPlane(armR.position - armL.position, upAxis);
+                Vector3 want = Vector3.ProjectOnPlane(transform.right, upAxis);
+                if (sh.sqrMagnitude > 1e-6f && want.sqrMagnitude > 1e-6f)
+                {
+                    float corr = Vector3.SignedAngle(sh, want, upAxis) * armW;
+                    model.transform.rotation = Quaternion.AngleAxis(corr, upAxis) * model.transform.rotation;
+                }
+            }
             Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.19f + front * 0.07f).normalized * arm + front * sw;
             Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.19f + front * 0.07f).normalized * arm - front * sw;
             if (armW < 0.999f)
