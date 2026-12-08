@@ -69,6 +69,147 @@ public class AgentBody : MonoBehaviour
     float gaitPhase;
     static AnimationClip[] clips;
 
+    // ---- Locomocao em 8 direcoes (pacote Mixamo "Rifle 8-Way Locomotion", Resources/Agents/Anims8) ----
+    // O tronco fica sempre virado para a mira; as pernas misturam a direcao do movimento (andar de lado e
+    // de costas de verdade), em 4 faixas: andar, correr, sprint e agachado. Mais pulo e morte animada.
+    static Dictionary<string, AnimationClip> clips8;
+    static readonly string[] Dir8 = { "forward", "forward right", "right", "backward right", "backward", "backward left", "left", "forward left" };
+    static readonly string[] Tier8 = { "walk", "run", "sprint", "walk crouching" };
+    static readonly float[] TierSpeed = { 1.7f, 3.9f, 5.9f, 1.4f };   // m/s em que cada faixa encaixa o passo
+    static readonly string[] Deaths8 = { "death from the front", "death from the back", "death from right", "death from front headshot", "death from back headshot", "death crouching headshot front" };
+    bool mocap8;
+    AnimationClipPlayable[] p8;
+    float[] w8, len8;
+    int[,] loco8 = new int[4, 8];
+    int iIdle8, iCrouchIdle8, iJumpUp8, iJumpLoop8, iDeath8 = -1;
+    float[] phase8 = new float[4];
+    float air8, airT8;
+    CharacterController cc8;
+
+    static void LoadClips8()
+    {
+        if (clips8 != null) return;
+        clips8 = new Dictionary<string, AnimationClip>();
+        foreach (AnimationClip c in Resources.LoadAll<AnimationClip>("Agents/Anims8"))
+            if (!c.name.StartsWith("__")) clips8[c.name] = c;
+    }
+
+    static bool Has8()
+    {
+        if (clips8 == null || !clips8.ContainsKey("idle aiming") || !clips8.ContainsKey("idle crouching aiming")) return false;
+        foreach (string t in Tier8) foreach (string d in Dir8) if (!clips8.ContainsKey(t + " " + d)) return false;
+        return true;
+    }
+
+    bool Setup8()
+    {
+        LoadClips8();
+        if (!Has8() || anim.avatar == null || !anim.avatar.isHuman) return false;
+        List<AnimationClip> list = new List<AnimationClip>();
+        System.Func<string, int> add = n =>
+        {
+            AnimationClip c;
+            if (!clips8.TryGetValue(n, out c)) return -1;
+            list.Add(c); return list.Count - 1;
+        };
+        iIdle8 = add("idle aiming"); iCrouchIdle8 = add("idle crouching aiming");
+        for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) loco8[t, d] = add(Tier8[t] + " " + Dir8[d]);
+        iJumpUp8 = add("jump up"); iJumpLoop8 = add("jump loop");
+        int firstDeath = list.Count;
+        foreach (string n in Deaths8) add(n);
+        deathStart8 = firstDeath; deathCount8 = list.Count - firstDeath;
+
+        graph = PlayableGraph.Create("agent-loco8-" + def.file);
+        graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
+        mixer = AnimationMixerPlayable.Create(graph, list.Count);
+        p8 = new AnimationClipPlayable[list.Count];
+        w8 = new float[list.Count];
+        len8 = new float[list.Count];
+        for (int i = 0; i < list.Count; i++)
+        {
+            p8[i] = AnimationClipPlayable.Create(graph, list[i]);
+            p8[i].SetApplyFootIK(true);
+            len8[i] = Mathf.Max(0.05f, list[i].length);
+            graph.Connect(p8[i], 0, mixer, i);
+            mixer.SetInputWeight(i, i == iIdle8 ? 1f : 0f);
+        }
+        // Faixas de locomocao: o tempo e controlado a mao (fase comum), para todas as direcoes pisarem juntas.
+        for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) if (loco8[t, d] >= 0) p8[loco8[t, d]].SetSpeed(0.0);
+        p8[iIdle8].SetTime(Random.value * len8[iIdle8]);
+        AnimationPlayableOutput o = AnimationPlayableOutput.Create(graph, "out", anim);
+        o.SetSourcePlayable(mixer);
+        graph.Play();
+        if (owner != null) cc8 = owner.GetComponent<CharacterController>();
+        for (int t = 0; t < 4; t++) phase8[t] = Random.value;
+        mocap8 = true;
+        return true;
+    }
+    int deathStart8, deathCount8;
+
+    void Update8(float dt)
+    {
+        for (int i = 0; i < w8.Length; i++) w8[i] = 0f;
+        if (dead >= 0f && iDeath8 >= 0)
+        {
+            w8[iDeath8] = 1f;
+            for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
+            return;
+        }
+        float crouch = owner != null ? Mathf.Clamp01(owner.crouchK * (1f - owner.proneK)) : 0f;
+        float vy = owner != null ? owner.velocity.y : 0f;
+        bool airborne = cc8 != null ? (!cc8.isGrounded && Mathf.Abs(vy) > 0.6f) : Mathf.Abs(vy) > 1.5f;
+        airT8 = airborne ? airT8 + dt : 0f;
+        air8 = Mathf.MoveTowards(air8, airT8 > 0.08f ? 1f : 0f, dt * (airT8 > 0.08f ? 7f : 10f));
+
+        // Direcao do movimento relativa ao corpo (que olha para a mira).
+        float sp = speed, ang = 0f;
+        if (sp > 0.05f && moveDir.sqrMagnitude > 0.0001f)
+        {
+            Vector3 l = model.transform.InverseTransformDirection(moveDir);
+            ang = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg;
+            if (ang < 0f) ang += 360f;
+        }
+        float fi = ang / 45f;
+        int d0 = Mathf.FloorToInt(fi) % 8, d1 = (d0 + 1) % 8;
+        float df = fi - Mathf.Floor(fi);
+
+        // Faixas de velocidade em pe: parado -> andar -> correr -> sprint.
+        float wi = 0f, ww = 0f, wr = 0f, ws = 0f;
+        if (sp <= 0.25f) wi = 1f;
+        else if (sp < TierSpeed[0]) { float k = (sp - 0.25f) / (TierSpeed[0] - 0.25f); wi = 1f - k; ww = k; }
+        else if (sp < TierSpeed[1]) { float k = (sp - TierSpeed[0]) / (TierSpeed[1] - TierSpeed[0]); ww = 1f - k; wr = k; }
+        else if (sp < TierSpeed[2]) { float k = (sp - TierSpeed[1]) / (TierSpeed[2] - TierSpeed[1]); wr = 1f - k; ws = k; }
+        else ws = 1f;
+        float cw = Mathf.Clamp01(sp / 0.9f);   // agachado: parado <-> andar agachado
+        float ground = 1f - air8, stand = 1f - crouch;
+
+        w8[iIdle8] += wi * stand * ground;
+        w8[iCrouchIdle8] += (1f - cw) * crouch * ground;
+        float[] tw = { ww * stand, wr * stand, ws * stand, cw * crouch };
+        for (int t = 0; t < 4; t++)
+        {
+            float k = tw[t] * ground;
+            if (k > 0.0001f)
+            {
+                if (loco8[t, d0] >= 0) w8[loco8[t, d0]] += k * (1f - df);
+                if (loco8[t, d1] >= 0) w8[loco8[t, d1]] += k * df;
+            }
+            // Fase comum da faixa: o passo acompanha a velocidade real (pe nao escorrega).
+            int fwd = loco8[t, 0];
+            float rate = Mathf.Clamp(sp / TierSpeed[t], 0.6f, 1.6f);
+            phase8[t] = Mathf.Repeat(phase8[t] + dt * rate / len8[fwd], 1f);
+            for (int d = 0; d < 8; d++) { int i = loco8[t, d]; if (i >= 0 && (w8[i] > 0f || k > 0f)) p8[i].SetTime(phase8[t] * len8[i]); }
+        }
+        if (air8 > 0.0001f)
+        {
+            if (vy > 0.5f) w8[iJumpUp8] += air8; else w8[iJumpLoop8] += air8;
+        }
+        float sum = 0f;
+        for (int i = 0; i < w8.Length; i++) sum += w8[i];
+        if (sum < 0.0001f) { w8[iIdle8] = 1f; sum = 1f; }
+        for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i] / sum);
+    }
+
     public static AgentBody Create(Transform parent, AgentDef d, int team, bool bands)
     {
         GameObject g = new GameObject("body");
@@ -152,7 +293,8 @@ public class AgentBody : MonoBehaviour
         midR = Bone(HumanBodyBones.RightMiddleProximal, "RightHandMiddle1"); idxR = Bone(HumanBodyBones.RightIndexProximal, "RightHandIndex1"); pinR = Bone(HumanBodyBones.RightLittleProximal, "RightHandPinky1");
 
         LoadClips();
-        if (clips[0] != null && clips[1] != null && clips[2] != null && anim.avatar != null && anim.avatar.isHuman)
+        if (Setup8()) { }
+        else if (clips[0] != null && clips[1] != null && clips[2] != null && anim.avatar != null && anim.avatar.isHuman)
         {
             graph = PlayableGraph.Create("agent-locomotion-" + d.file);
             graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
@@ -398,7 +540,7 @@ public class AgentBody : MonoBehaviour
         else
         {
             float crouch = owner.crouchK * (1f - owner.proneK);
-            if (crouch > 0.01f)
+            if (!mocap8 && crouch > 0.01f)
             {
                 Vector3 rAxis = model.transform.right;
                 if (thighL != null) thighL.rotation = Quaternion.AngleAxis(-72f * crouch, rAxis) * thighL.rotation;
@@ -447,6 +589,14 @@ public class AgentBody : MonoBehaviour
         if (dead >= 0f) return;
         dead = 0f;
         if (gun != null) gun.SetActive(false);
+        if (mocap8 && deathCount8 > 0)
+        {
+            bool crouched = owner != null && owner.crouchK > 0.5f;
+            int pick = crouched ? deathCount8 - 1 : Random.Range(0, deathCount8 - 1);
+            iDeath8 = deathStart8 + pick;
+            p8[iDeath8].SetTime(0.0);
+            p8[iDeath8].SetSpeed(1.0);
+        }
     }
 
     public void Revive()
@@ -455,7 +605,9 @@ public class AgentBody : MonoBehaviour
         yaw = 0f;
         if (gun != null) gun.SetActive(true);
         if (model != null) model.transform.localRotation = Quaternion.identity;
-        if (graph.IsValid()) for (int i = 0; i < 3; i++) plays[i].SetSpeed(1.0);
+        if (graph.IsValid() && !mocap8) for (int i = 0; i < 3; i++) plays[i].SetSpeed(1.0);
+        iDeath8 = -1;
+        air8 = 0f; airT8 = 0f;
     }
 
     void Update()
@@ -466,17 +618,18 @@ public class AgentBody : MonoBehaviour
         {
             // Queda: o corpo tomba para tras e fica no chao ate renascer.
             dead += dt;
+            if (mocap8 && iDeath8 >= 0) { Update8(dt); return; }
             float k = Mathf.Clamp01(dead / 0.55f);
             k = k * k * (3f - 2f * k);
             model.transform.localRotation = Quaternion.Euler(-86f * k, yaw, 0f);
             if (proceduralRig) { speed = 0f; UpdateProceduralPose(dt); }
-            if (graph.IsValid()) for (int i = 0; i < 3; i++) plays[i].SetSpeed(0.0);
+            if (graph.IsValid() && !mocap8) for (int i = 0; i < 3; i++) plays[i].SetSpeed(0.0);
             return;
         }
 
         // O corpo vira para onde anda; para tras, anda de costas em vez de girar.
         float want = 0f, dirSign = 1f;
-        if (speed > 0.4f && moveDir.sqrMagnitude > 0.001f)
+        if (!mocap8 && speed > 0.4f && moveDir.sqrMagnitude > 0.001f)
         {
             Vector3 l = transform.InverseTransformDirection(moveDir);
             want = Mathf.Atan2(l.x, l.z) * Mathf.Rad2Deg;
@@ -487,6 +640,7 @@ public class AgentBody : MonoBehaviour
         float proneTilt = owner != null ? owner.proneK * 78f : 0f;
         model.transform.localRotation = Quaternion.Euler(proneTilt, yaw, 0f);
 
+        if (mocap8) { Update8(dt); return; }
         if (proceduralRig) { UpdateProceduralPose(dt); return; }
         if (!graph.IsValid()) return;
         float moving = Mathf.Clamp01(speed / 1.0f);
@@ -550,7 +704,7 @@ public class AgentBody : MonoBehaviour
         if (dead < 0f && owner != null)
         {
             float crouch = owner.crouchK * (1f - owner.proneK);
-            if (!proceduralRig && crouch > 0.01f)
+            if (!proceduralRig && !mocap8 && crouch > 0.01f)
             {
                 Vector3 rAxis = model.transform.right;
                 if (thighL != null) thighL.rotation = Quaternion.AngleAxis(-72f * crouch, rAxis) * thighL.rotation;
