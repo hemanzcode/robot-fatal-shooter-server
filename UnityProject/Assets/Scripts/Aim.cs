@@ -24,9 +24,12 @@ public static class Aim
     // No mouse e teclado ela comeca desligada e mais discreta (precisao competitiva).
     public static readonly bool[] aaOn = { false, true };
     public static readonly float[] aaStrength = { 0.15f, 0.35f };
-    public static readonly float[] aaSlow = { 0.20f, 0.30f };
-    public static readonly float[] aaFollow = { 0.10f, 0.20f };
-    public static readonly float[] aaAds = { 0.20f, 0.40f };
+    public static readonly float[] aaSlow = { 0.20f, 0.65f };
+    public static readonly float[] aaFollow = { 0.10f, 0.40f };
+    public static readonly float[] aaAds = { 0.20f, 0.45f };
+    // Dez/2026: assistencia do toque reforcada (freio ~50%, acompanhamento 40%); versao 2 reseta o perfil
+    // do toque salvo no aparelho uma vez para os novos padroes.
+    const int AssistVersion = 2;
     public static readonly string[] ProfileNames = { "MOUSE E TECLADO", "TOQUE (CELULAR)" };
     public static int Profile { get { return TouchPad.On ? 1 : 0; } }
 
@@ -50,9 +53,15 @@ public static class Aim
         {
             aaOn[p] = PlayerPrefs.GetInt("aa_on" + p, p == 1 ? 1 : 0) == 1;
             aaStrength[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_str" + p, p == 1 ? 0.35f : 0.15f));
-            aaSlow[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_slow" + p, p == 1 ? 0.30f : 0.20f));
-            aaFollow[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_follow" + p, p == 1 ? 0.20f : 0.10f));
-            aaAds[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_ads" + p, p == 1 ? 0.40f : 0.20f));
+            aaSlow[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_slow" + p, p == 1 ? 0.65f : 0.20f));
+            aaFollow[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_follow" + p, p == 1 ? 0.40f : 0.10f));
+            aaAds[p] = Mathf.Clamp01(PlayerPrefs.GetFloat("aa_ads" + p, p == 1 ? 0.45f : 0.20f));
+        }
+        if (PlayerPrefs.GetInt("aa_ver", 1) < AssistVersion)
+        {
+            ResetAssist(1);
+            PlayerPrefs.SetInt("aa_ver", AssistVersion);
+            Save();
         }
         sensY = PlayerPrefs.GetFloat("na_sensy", Settings.sensitivity);
         sensAds = PlayerPrefs.GetFloat("na_sensads", Settings.sensitivity);
@@ -95,9 +104,9 @@ public static class Aim
     {
         aaOn[p] = p == 1;
         aaStrength[p] = p == 1 ? 0.35f : 0.15f;
-        aaSlow[p] = p == 1 ? 0.30f : 0.20f;
-        aaFollow[p] = p == 1 ? 0.20f : 0.10f;
-        aaAds[p] = p == 1 ? 0.40f : 0.20f;
+        aaSlow[p] = p == 1 ? 0.65f : 0.20f;
+        aaFollow[p] = p == 1 ? 0.40f : 0.10f;
+        aaAds[p] = p == 1 ? 0.45f : 0.20f;
     }
 
     // Desenha a mira personalizada em (cx, cy). spread = abertura atual da arma (so conta com "mira dinamica").

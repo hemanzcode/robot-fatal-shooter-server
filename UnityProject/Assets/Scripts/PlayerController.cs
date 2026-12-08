@@ -529,7 +529,8 @@ public class PlayerController : MonoBehaviour
     Vector2 AimAssist(Vector2 lk)
     {
         int prof = Aim.Profile;
-        if (!Aim.aaOn[prof] || actor == null || !actor.alive || Game.I == null) { aaTarget = null; return lk; }
+        // So no toque: no mouse a mira e 100% do jogador (nao da vantagem para o PC contra o celular).
+        if (prof == 0 || !Aim.aaOn[prof] || actor == null || !actor.alive || Game.I == null) { aaTarget = null; return lk; }
         float k = (ads ? Aim.aaAds[prof] : Aim.aaStrength[prof]) / 0.35f;
         if (k <= 0.001f) { aaTarget = null; return lk; }
 
@@ -556,7 +557,9 @@ public class PlayerController : MonoBehaviour
         lk *= 1f - slow;
 
         // (2) Acompanhamento: segue uma fracao do movimento do alvo na tela, com limite por segundo.
-        if (best == aaTarget)
+        // So enquanto o jogador mexe a mira ou anda: parado e sem tocar, a mira nao persegue ninguem sozinha.
+        bool acting = lk.sqrMagnitude > 1e-6f || GameInput.Move.sqrMagnitude > 0.01f;
+        if (best == aaTarget && acting)
         {
             float dy = Mathf.DeltaAngle(aaYaw, bYaw), dp = bPitch - aaPitch;
             float f = Mathf.Clamp01(Aim.aaFollow[prof] * k) * close;
