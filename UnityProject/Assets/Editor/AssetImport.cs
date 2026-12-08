@@ -211,7 +211,9 @@ public class AssetImport : AssetPostprocessor
             c.loopPose = false;
             c.lockRootRotation = true; c.keepOriginalOrientation = true;
             c.lockRootHeightY = true; c.keepOriginalPositionY = true;
-            c.lockRootPositionXZ = true; c.keepOriginalPositionXZ = true;
+            // XZ fica como root motion (descartado: applyRootMotion = false), assim o quadril fica
+            // sempre no centro da capsula/hitbox em vez de andar ate 1 m para frente durante o passo.
+            c.lockRootPositionXZ = false; c.keepOriginalPositionXZ = false;
         }
         mi.clipAnimations = clips;
     }
