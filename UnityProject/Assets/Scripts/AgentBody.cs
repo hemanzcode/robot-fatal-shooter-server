@@ -84,6 +84,18 @@ public class AgentBody : MonoBehaviour
     bool wasUnarmed = true;
     float showT = -1f, raiseK = 1f;
     int iGrab8 = -1;
+    // Tela de Agentes (sem arma): o agente entra caminhando ate a marca, para e fecha os punhos.
+    int iWalkM8 = -1, iIdleRelax8 = -1;
+    float arriveT = -1f, fistK;
+    const float ArriveDist = 2.4f, ArriveSpeed = 1.3f;
+    Transform[][] fingers;   // [mao][cadeia de ossos do dedo]
+    public void PlayArrive()
+    {
+        if (!mocap8 || iWalkM8 < 0) return;
+        arriveT = 0f; fistK = 0f;
+        p8[iWalkM8].SetTime(0.0);
+        transform.localPosition = new Vector3(0f, 0f, -ArriveDist);
+    }
     const float GrabPick = 0.42f;   // fracao do clipe em que a mao chega na arma
     AnimationClipPlayable[] p8;
     float[] w8, len8;
@@ -123,6 +135,7 @@ public class AgentBody : MonoBehaviour
         for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) loco8[t, d] = add(Tier8[t] + " " + Dir8[d]);
         iJumpUp8 = add("jump up"); iJumpLoop8 = add("jump loop");
         iGrab8 = add("grab rifle");
+        iWalkM8 = add("walking"); iIdleRelax8 = add("idle");
         int firstDeath = list.Count;
         foreach (string n in Deaths8) add(n);
         deathStart8 = firstDeath; deathCount8 = list.Count - firstDeath;
@@ -161,6 +174,25 @@ public class AgentBody : MonoBehaviour
         if (dead >= 0f && iDeath8 >= 0)
         {
             w8[iDeath8] = 1f;
+            for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
+            return;
+        }
+        if (arriveT >= 0f && iWalkM8 >= 0)
+        {
+            arriveT += dt;
+            float dur = ArriveDist / ArriveSpeed;
+            float left = Mathf.Max(0f, ArriveDist - arriveT * ArriveSpeed);
+            transform.localPosition = new Vector3(0f, 0f, -left);
+            float stop = Mathf.Clamp01((arriveT - dur) / 0.35f);
+            int idle = iIdleRelax8 >= 0 ? iIdleRelax8 : iIdle8;
+            w8[iWalkM8] = 1f - stop; w8[idle] = stop;
+            if (stop >= 1f) arriveT = -1f;
+            for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
+            return;
+        }
+        if (unarmed && iIdleRelax8 >= 0 && speed < 0.1f)
+        {
+            w8[iIdleRelax8] = 1f;
             for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
             return;
         }
@@ -819,12 +851,27 @@ public class AgentBody : MonoBehaviour
             Vector3 side = Vector3.ProjectOnPlane(transform.right, upAxis).normalized, front = Vector3.Cross(side, upAxis);
             float arm = (Vector3.Distance(armR.position, foreR.position) + Vector3.Distance(foreR.position, handR.position)) * 0.96f;
             float sw = Mathf.Sin(breath * 1.7f) * 0.01f;
-            Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.16f + front * 0.05f).normalized * arm + front * sw;
-            Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.16f + front * 0.05f).normalized * arm - front * sw;
+            // Chegando: bracos balancam com a caminhada; ao parar, vao para o lado do corpo e fecham os punhos.
+            float armW = 1f;
+            if (mocap8 && iWalkM8 >= 0)
+            {
+                bool walking = arriveT >= 0f && arriveT < ArriveDist / ArriveSpeed;
+                fistK = Mathf.MoveTowards(fistK, walking ? 0f : 1f, Time.deltaTime / 0.35f);
+                armW = Mathf.SmoothStep(0f, 1f, fistK);
+            }
+            Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.19f + front * 0.07f).normalized * arm + front * sw;
+            Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.19f + front * 0.07f).normalized * arm - front * sw;
+            if (armW < 0.999f)
+            {
+                if (armW <= 0.001f) { Fists(fistK); return; }
+                handPosR = Vector3.Lerp(handR.position, handPosR, armW);
+                handPosL = Vector3.Lerp(handL.position, handPosL, armW);
+            }
             Solve(armR, foreR, handR, handPosR, armR.position - upAxis * 0.4f - front * 0.5f + side * 0.1f);
             Solve(armL, foreL, handL, handPosL, armL.position - upAxis * 0.4f - front * 0.5f - side * 0.1f);
             Orient(handR, midR, idxR, pinR, -upAxis + side * 0.05f, front);
             Orient(handL, midL, idxL, pinL, -upAxis - side * 0.05f, front);
+            Fists(mocap8 ? fistK : 1f);
             return;
         }
         if (!gun.activeSelf && dead < 0f) gun.SetActive(true);
@@ -908,6 +955,44 @@ public class AgentBody : MonoBehaviour
         Vector3 palm = midR != null ? Vector3.Lerp(handR.position, midR.position, 0.55f) : handR.position;
         gun.transform.SetPositionAndRotation(palm - (u * -0.02f + f * -0.04f + r * 0.03f) * s, rot);
         gun.transform.localScale = Vector3.one * 1.05f * s;
+    }
+
+    // Punhos fechados: dobra cada falange dos dedos em direcao a palma (polegar menos).
+    void Fists(float k)
+    {
+        if (k <= 0.001f || model == null) return;
+        if (fingers == null)
+        {
+            Dictionary<string, Transform> b = new Dictionary<string, Transform>();
+            foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) b[t.name] = t;
+            string[] sides = { "Left", "Right" }, names = { "Index", "Middle", "Ring", "Pinky", "Thumb" };
+            List<Transform[]> list = new List<Transform[]>();
+            foreach (string sd in sides) foreach (string n in names)
+            {
+                Transform[] ch = new Transform[3];
+                for (int i = 0; i < 3; i++) { Transform t; b.TryGetValue(sd + "Hand" + n + (i + 1), out t); ch[i] = t; }
+                if (ch[0] != null) list.Add(ch);
+            }
+            fingers = list.ToArray();
+        }
+        foreach (Transform[] ch in fingers)
+        {
+            bool thumb = ch[0].name.Contains("Thumb");
+            Transform hand = ch[0].parent;
+            for (int i = 0; i < 3; i++)
+            {
+                Transform seg = ch[i];
+                if (seg == null || seg.childCount == 0) continue;
+                Vector3 dir = seg.GetChild(0).position - seg.position;
+                if (dir.sqrMagnitude < 1e-8f) continue;
+                // Palma: do pulso para o centro da mao; o dedo curva para o lado do corpo (palma para dentro).
+                Vector3 inward = Vector3.ProjectOnPlane(transform.position - hand.position, transform.up);
+                Vector3 axis = Vector3.Cross(dir, inward);
+                if (axis.sqrMagnitude < 1e-8f) continue;
+                float deg = (thumb ? (i == 0 ? 15f : 35f) : (i == 0 ? 70f : 85f)) * k;
+                seg.rotation = Quaternion.AngleAxis(deg, axis.normalized) * seg.rotation;
+            }
+        }
     }
 
     // IK de dois ossos: dobra o cotovelo na direcao de "hint" e leva a mao ate o alvo.
