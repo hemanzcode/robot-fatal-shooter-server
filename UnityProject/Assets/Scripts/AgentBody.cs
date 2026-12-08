@@ -86,7 +86,7 @@ public class AgentBody : MonoBehaviour
     int iGrab8 = -1;
     // Tela de Agentes (sem arma): o agente entra caminhando ate a marca, para e fecha os punhos.
     int iWalkM8 = -1, iIdleRelax8 = -1;
-    float arriveT = -1f, fistK;
+    float arriveT = -1f, fistK, walkPh;
     const float ArriveDist = 2.4f, ArriveSpeed = 1.3f;
     Transform[][] fingers;   // [mao][cadeia de ossos do dedo]
     public void PlayArrive()
@@ -135,7 +135,8 @@ public class AgentBody : MonoBehaviour
         for (int t = 0; t < 4; t++) for (int d = 0; d < 8; d++) loco8[t, d] = add(Tier8[t] + " " + Dir8[d]);
         iJumpUp8 = add("jump up"); iJumpLoop8 = add("jump loop");
         iGrab8 = add("grab rifle");
-        iWalkM8 = add("walking"); iIdleRelax8 = add("idle");
+        iIdleRelax8 = add("idle");
+        iWalkM8 = loco8[0, 0];   // entrada na tela de Agentes: andar para frente do pacote (sem cruzar os pes)
         int firstDeath = list.Count;
         foreach (string n in Deaths8) add(n);
         deathStart8 = firstDeath; deathCount8 = list.Count - firstDeath;
@@ -186,6 +187,8 @@ public class AgentBody : MonoBehaviour
             float stop = Mathf.Clamp01((arriveT - dur) / 0.35f);
             int idle = iIdleRelax8 >= 0 ? iIdleRelax8 : iIdle8;
             w8[iWalkM8] = 1f - stop; w8[idle] = stop;
+            walkPh = Mathf.Repeat(walkPh + dt * (ArriveSpeed / TierSpeed[0]) / len8[iWalkM8], 1f);
+            p8[iWalkM8].SetTime(walkPh * len8[iWalkM8]);
             if (stop >= 1f) arriveT = -1f;
             for (int i = 0; i < w8.Length; i++) mixer.SetInputWeight(i, w8[i]);
             return;
@@ -852,12 +855,14 @@ public class AgentBody : MonoBehaviour
             float arm = (Vector3.Distance(armR.position, foreR.position) + Vector3.Distance(foreR.position, handR.position)) * 0.96f;
             float sw = Mathf.Sin(breath * 1.7f) * 0.01f;
             // Chegando: bracos balancam com a caminhada; ao parar, vao para o lado do corpo e fecham os punhos.
-            float armW = 1f;
+            float armW = 1f, swing = 0f;
             if (mocap8 && iWalkM8 >= 0)
             {
                 bool walking = arriveT >= 0f && arriveT < ArriveDist / ArriveSpeed;
                 fistK = Mathf.MoveTowards(fistK, walking ? 0f : 1f, Time.deltaTime / 0.35f);
                 armW = Mathf.SmoothStep(0f, 1f, fistK);
+                // A caminhada do pacote segura um rifle: os bracos ficam ao lado do corpo e balancam com o passo.
+                if (arriveT >= 0f) swing = Mathf.Sin(walkPh * Mathf.PI * 2f) * 0.16f * (1f - armW);
             }
             // A animacao de parado e uma postura de tiro (corpo de lado): ao parar, gira o modelo para a
             // linha dos ombros ficar de frente (o Update reseta a rotacao a cada quadro, entao nao acumula).
@@ -889,14 +894,8 @@ public class AgentBody : MonoBehaviour
                 footL.rotation = FootFront(rl, footL, fr, upAxis, armW);
                 footR.rotation = FootFront(rr, footR, fr, upAxis, armW);
             }
-            Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.19f + front * 0.07f).normalized * arm + front * sw;
-            Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.19f + front * 0.07f).normalized * arm - front * sw;
-            if (armW < 0.999f)
-            {
-                if (armW <= 0.001f) { Fists(fistK); return; }
-                handPosR = Vector3.Lerp(handR.position, handPosR, armW);
-                handPosL = Vector3.Lerp(handL.position, handPosL, armW);
-            }
+            Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.19f + front * 0.07f).normalized * arm + front * (sw + swing);
+            Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.19f + front * 0.07f).normalized * arm - front * (sw + swing);
             Solve(armR, foreR, handR, handPosR, armR.position - upAxis * 0.4f - front * 0.5f + side * 0.1f);
             Solve(armL, foreL, handL, handPosL, armL.position - upAxis * 0.4f - front * 0.5f - side * 0.1f);
             Orient(handR, midR, idxR, pinR, -upAxis + side * 0.05f, front);
