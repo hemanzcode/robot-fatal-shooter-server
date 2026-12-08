@@ -39,6 +39,7 @@ public class Game : MonoBehaviour
     Camera menuCam;
     AgentBody menuAgent;
     int menuAgentIndex = -1;
+    bool menuOnAgents, menuAgentFresh;
     AudioListener menuEar;
     Transform world;
 
@@ -196,13 +197,19 @@ public class Game : MonoBehaviour
             menuAgent = AgentBody.Create(holder.transform, AgentBody.Defs[Settings.agent % AgentBody.Defs.Length], 0, false);
             menuAgent.transform.SetParent(holder.transform, false);
             menuAgent.unarmed = true;   // nos menus o agente aparece sem arma
+            menuAgentFresh = true;
             Light key = Art.PointLight(holder.transform, new Vector3(0.9f, 1.9f, 1.3f), new Color(1f, 0.93f, 0.85f), 6f, 0.9f);
             key.transform.localPosition = new Vector3(0.9f, 1.9f, 1.3f);
             Light rim = Art.PointLight(holder.transform, new Vector3(-1.2f, 1.6f, -0.9f), AgentBody.Defs[Settings.agent % AgentBody.Defs.Length].accent, 5f, 1.1f);
             rim.transform.localPosition = new Vector3(-1.2f, 1.6f, -0.9f);
         }
         Transform h = menuAgent.transform.parent;
-        menuAgent.aimDir = h.TransformDirection(new Vector3(-0.25f, -0.12f, 1f));
+        // Na tela de Agentes o agente entra caminhando, para e fecha os punhos (sem arma).
+        bool onAgents = menus.page == Menus.Page.Agents;
+        if (onAgents && (!menuOnAgents || menuAgentFresh)) menuAgent.PlayArrive();
+        menuOnAgents = onAgents; menuAgentFresh = false;
+        Vector3 aim = new Vector3(-0.25f, -0.12f, 1f);
+        menuAgent.aimDir = h.TransformDirection(aim);
         menuAgent.speed = 0f;
     }
 

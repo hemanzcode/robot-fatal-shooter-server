@@ -133,6 +133,8 @@ public class AssetImport : AssetPostprocessor
     }
 
     static bool IsAgent(string path) { return path.Replace('\\', '/').Contains("/Resources/Agents/"); }
+    // Pacote "Rifle 8-Way Locomotion" do Mixamo (um FBX por animacao).
+    static bool IsAnims8(string path) { return path.Replace('\\', '/').Contains("/Resources/Agents/Anims8/"); }
     static bool IsViewAsset(string path)
     {
         string p = path.Replace('\\', '/');
@@ -147,7 +149,7 @@ public class AssetImport : AssetPostprocessor
         {
             mi.animationType = ModelImporterAnimationType.Human;
             mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-            mi.importAnimation = assetPath.EndsWith("Anims.fbx");
+            mi.importAnimation = assetPath.EndsWith("Anims.fbx") || IsAnims8(assetPath);
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
             mi.importBlendShapes = false;
@@ -179,6 +181,7 @@ public class AssetImport : AssetPostprocessor
 
     void OnPreprocessAnimation()
     {
+        if (IsAnims8(assetPath)) { PreprocessAnims8(); return; }
         if (!IsAgent(assetPath) || !assetPath.EndsWith("Anims.fbx")) return;
         ModelImporter mi = (ModelImporter)assetImporter;
         ModelImporterClipAnimation[] clips = mi.defaultClipAnimations;
@@ -188,6 +191,29 @@ public class AssetImport : AssetPostprocessor
             c.lockRootRotation = true; c.keepOriginalOrientation = true;
             c.lockRootHeightY = true; c.keepOriginalPositionY = true;
             c.lockRootPositionXZ = true; c.keepOriginalPositionXZ = true;
+        }
+        mi.clipAnimations = clips;
+    }
+
+    // Mixamo: o take vem com o nome "mixamo.com"; o clipe recebe o nome do arquivo ("run forward left").
+    // Locomocao em loop e no lugar (o deslocamento fica no quadril, o jogo move o personagem);
+    // mortes e pulo sem loop.
+    void PreprocessAnims8()
+    {
+        ModelImporter mi = (ModelImporter)assetImporter;
+        string name = System.IO.Path.GetFileNameWithoutExtension(assetPath);
+        bool loop = name.StartsWith("idle") || name.StartsWith("walk") || name.StartsWith("run") || name.StartsWith("sprint") || name == "jump loop";
+        ModelImporterClipAnimation[] clips = mi.defaultClipAnimations;
+        foreach (ModelImporterClipAnimation c in clips)
+        {
+            c.name = name;
+            c.loopTime = loop;
+            c.loopPose = false;
+            c.lockRootRotation = true; c.keepOriginalOrientation = true;
+            c.lockRootHeightY = true; c.keepOriginalPositionY = true;
+            // XZ fica como root motion (descartado: applyRootMotion = false), assim o quadril fica
+            // sempre no centro da capsula/hitbox em vez de andar ate 1 m para frente durante o passo.
+            c.lockRootPositionXZ = false; c.keepOriginalPositionXZ = false;
         }
         mi.clipAnimations = clips;
     }
