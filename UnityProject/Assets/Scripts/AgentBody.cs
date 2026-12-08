@@ -871,6 +871,24 @@ public class AgentBody : MonoBehaviour
                     model.transform.rotation = Quaternion.AngleAxis(corr, upAxis) * model.transform.rotation;
                 }
             }
+            // A postura de tiro tem um pe a frente do outro; virada de frente, parecia um pe adiantado.
+            // Parado no menu, os dois pes vao para baixo do quadril, lado a lado, com a ponta para a frente.
+            if (mocap8 && armW > 0.001f && thighL != null && thighR != null && calfL != null && calfR != null && footL != null && footR != null)
+            {
+                float sc = def.height / 1.8f;
+                Vector3 hipC = (thighL.position + thighR.position) * 0.5f;
+                Vector3 fr = Vector3.ProjectOnPlane(transform.forward, upAxis).normalized;
+                Vector3 sd = Vector3.Cross(upAxis, fr).normalized;
+                float ground = Mathf.Min(Vector3.Dot(footL.position, upAxis), Vector3.Dot(footR.position, upAxis));
+                Vector3 baseC = hipC - upAxis * (Vector3.Dot(hipC, upAxis) - ground);
+                Vector3 tl = Vector3.Lerp(footL.position, baseC - sd * 0.13f * sc + fr * 0.02f * sc, armW);
+                Vector3 tr = Vector3.Lerp(footR.position, baseC + sd * 0.13f * sc + fr * 0.02f * sc, armW);
+                Quaternion rl = footL.rotation, rr = footR.rotation;
+                Solve(thighL, calfL, footL, tl, calfL.position + fr * 0.3f);
+                Solve(thighR, calfR, footR, tr, calfR.position + fr * 0.3f);
+                footL.rotation = FootFront(rl, footL, fr, upAxis, armW);
+                footR.rotation = FootFront(rr, footR, fr, upAxis, armW);
+            }
             Vector3 handPosR = armR.position + (-upAxis * 0.97f + side * 0.19f + front * 0.07f).normalized * arm + front * sw;
             Vector3 handPosL = armL.position + (-upAxis * 0.97f - side * 0.19f + front * 0.07f).normalized * arm - front * sw;
             if (armW < 0.999f)
@@ -967,6 +985,16 @@ public class AgentBody : MonoBehaviour
         Vector3 palm = midR != null ? Vector3.Lerp(handR.position, midR.position, 0.55f) : handR.position;
         gun.transform.SetPositionAndRotation(palm - (u * -0.02f + f * -0.04f + r * 0.03f) * s, rot);
         gun.transform.localScale = Vector3.one * 1.05f * s;
+    }
+
+    // Mantem a rotacao do pe da animacao, mas vira a ponta para a frente (em torno do eixo vertical).
+    static Quaternion FootFront(Quaternion orig, Transform foot, Vector3 fr, Vector3 up, float w)
+    {
+        Vector3 toe = foot.childCount > 0 ? foot.GetChild(0).position - foot.position : orig * Vector3.forward;
+        Vector3 h = Vector3.ProjectOnPlane(toe, up);
+        if (h.sqrMagnitude < 1e-6f) return orig;
+        float a = Vector3.SignedAngle(h, fr, up) * w;
+        return Quaternion.AngleAxis(a, up) * orig;
     }
 
     // Punhos fechados: dobra cada falange dos dedos em direcao a palma (polegar menos).
